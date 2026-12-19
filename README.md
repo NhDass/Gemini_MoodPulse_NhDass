@@ -58,7 +58,7 @@
 
 ## 反馈与仓库
 
-- GitHub：https://github.com/NhDass/MoodPulse
+- GitHub：https://github.com/NhDass/Gemini_MoodPulse_NhDass
 
 ## License
 
