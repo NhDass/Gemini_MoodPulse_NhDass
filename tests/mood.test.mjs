@@ -91,6 +91,9 @@ describe('MoodPulse white-label suite', () => {
     }, t0, cfg).state
     st = applyBodyCare(st, { parts: ['slotA'], ratio: 0.25 }, t0)
     assert.ok(summarizeBody(st, t0, cfg).parts.slotA.remainingHours < 40)
+    const notice = formatBodyNotice(st, t0, cfg)
+    assert.ok(notice.includes('过载') && notice.includes('余韵满溢') && notice.includes('测试留痕'))
+    assert.doesNotMatch(notice, /\d+%|\d+(\.\d+)?x/)
 
     st = { ...st, body: { ...st.body, urge: 0.6 } }
     st = applySelfAction(st, { type: 'tease', text: '越想越强' }, t0, cfg)
