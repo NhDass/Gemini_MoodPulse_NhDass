@@ -1,0 +1,29 @@
+{
+  "enabled": true,
+  "moodInjection": true,
+  "timeFlavor": true,
+  "bodyEnabled": false,
+  "bodyNotice": false,
+  "urgeEnabled": false,
+  "compactReceipts": true,
+  "integritySentinel": false,
+  "vaultDir": "",
+  "selfName": "",
+  "userName": "对方",
+  "partMaxHours": {
+    "slotA": 72,
+    "slotB": 72,
+    "slotC": 8,
+    "slotD": 48,
+    "slotE": 72,
+    "slotF": 24
+  },
+  "partLabels": {
+    "slotA": "部位 A",
+    "slotB": "部位 B",
+    "slotC": "部位 C",
+    "slotD": "部位 D",
+    "slotE": "部位 E",
+    "slotF": "部位 F"
+  }
+}

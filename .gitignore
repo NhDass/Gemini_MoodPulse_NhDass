@@ -1,0 +1,10 @@
+state.json
+state.json.tmp.*
+config.json.tmp.*
+config.local.json
+rules/AGENTS.md
+rules/*.local.md
+*.log
+node_modules/
+.DS_Store
+Thumbs.db

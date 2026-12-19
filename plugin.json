@@ -1,0 +1,18 @@
+{
+  "name": "mood-pulse",
+  "displayName": "心律 (MoodPulse)",
+  "version": "1.0.0",
+  "description": "Local-first companion emotion, optional recovery/urge rhythm, temperament growth, wishes, and live visual settings panel plugin for Antigravity.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开心律设置面板",
+    "查看当前情绪与未完心愿",
+    "帮我调整心律的称呼与开关"
+  ],
+  "repository": "https://github.com/NhDass/MoodPulse",
+  "homepage": "https://github.com/NhDass/MoodPulse",
+  "author": {
+    "name": "NhDass",
+    "url": "https://github.com/NhDass"
+  }
+}

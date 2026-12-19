@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>心律 · MoodPulse</title>
+  <style>
+    :root {
+      --bg: var(--color-background-primary, #141519);
+      --card: var(--color-background-secondary, #1d1f26);
+      --card-2: var(--color-background-tertiary, #252832);
+      --text: var(--color-text-primary, #f3f4f6);
+      --muted: var(--color-text-secondary, #9ca3af);
+      --border: var(--color-border-primary, rgba(255, 255, 255, 0.1));
+      --accent: #f472b6;
+      --accent-soft: rgba(244, 114, 182, 0.16);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .title { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+    .btn { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #161015; border-color: transparent; font-weight: 600; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { font-size: 13px; font-weight: 600; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+    .mood-line { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); border: 1px solid rgba(244, 114, 182, 0.25); }
+    .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--card-2); border: 1px solid var(--border); }
+    .toggle-info { display: flex; flex-direction: column; gap: 1px; }
+    .toggle-name { font-size: 12.5px; font-weight: 500; }
+    .toggle-desc { font-size: 11px; color: var(--muted); }
+    .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: rgba(156, 163, 175, 0.35); border-radius: 999px; transition: background 0.18s; cursor: pointer; }
+    .slider::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.wide { grid-column: 1 / -1; }
+    .field label { font-size: 11.5px; color: var(--muted); }
+    .field input { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 12.5px; outline: none; }
+    .field input:focus { border-color: var(--accent); }
+    .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 9px; }
+    .bar-item { background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .bar-top { display: flex; justify-content: space-between; font-size: 11.5px; }
+    .bar-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s; }
+    .bar-fill.ok { background: var(--ok); }
+    .bar-fill.warn { background: var(--warn); }
+    .bar-fill.danger { background: var(--danger); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); }
+    .toast { position: fixed; right: 16px; bottom: 16px; background: #1f2937; color: #f9fafb; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .toast.show { opacity: 1; }
+    .empty { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title">
+        <svg width="24" height="24" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+          <defs><linearGradient id="cg" x1="16" y1="22" x2="112" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ff6b6b"/><stop offset="55%" stop-color="#ff4d6d"/><stop offset="100%" stop-color="#ff8fa3"/></linearGradient></defs>
+          <path d="M64 106C64 106 23 80.5 23 49.5C23 35.4 33.9 25 46.8 25C54.6 25 60.8 29.1 64 34.8C67.2 29.1 73.4 25 81.2 25C94.1 25 105 35.4 105 49.5C105 80.5 64 106 64 106Z" stroke="url(#cg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M11 61C17 61 19 67.5 25.5 67.5C32 67.5 34.5 55.5 41.5 55.5C48.5 55.5 54 67.5 64 67.5C74 67.5 79.5 55.5 86.5 55.5C93.5 55.5 96 67.5 102.5 67.5C109 67.5 111 61 117 61" stroke="url(#cg)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="hdrTitle">心律</span>
+        <span class="badge" id="hdrTier">loading</span>
+      </div>
+      <button class="btn" id="btnRefresh">刷新状态</button>
+    </div>
+
+    <div class="mood-line" id="moodLine">正在读取最新状态…</div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">功能开关（实时生效，无需重启）</span>
+        <span class="card-sub">保存至 config.json</span>
+      </div>
+      <div class="toggles" id="toggles"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">自定义称呼、槽位标签与恢复上限</span>
+        <button class="btn btn-primary" id="btnSaveForm">保存参数</button>
+      </div>
+      <div class="form-grid" id="formGrid"></div>
+    </div>
+
+    <div class="card" id="bodyCard">
+      <div class="card-head">
+        <span class="card-title">可选状态恢复与自主节律</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnCare">温柔护理 (-20%)</button>
+          <button class="btn" id="btnConfess">标为已确认</button>
+        </div>
+      </div>
+      <div class="bars" id="globalBars"></div>
+      <div class="bars" id="partBars"></div>
+      <div class="chips" id="marksList"></div>
+      <div id="secretsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">11 维情绪</span>
+        <span class="card-sub" id="waitMeta"></span>
+      </div>
+      <div class="bars" id="dimBars"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const TOGGLE_DEFS = [
+        ["enabled", "插件总开关", "关闭后所有钩子静默，不推进时间"],
+        ["moodInjection", "心气自动注入", "对话时按情绪档位带出简短心气"],
+        ["timeFlavor", "昼夜氛围词", "清晨 / 午后 / 深夜轻点时间气韵"],
+        ["bodyEnabled", "进阶恢复引擎", "6 个自定义槽位恢复、倍率、留痕与节律（白板默认关）"],
+        ["bodyNotice", "状态体感提示", "仅在活跃时附带一行极短体感"],
+        ["urgeEnabled", "内生冲动与自主", "空闲时缓慢积攒冲动，支持自主选择"],
+        ["compactReceipts", "精简回执模式", "pulse / note / wish 仅回变化项，省上下文"],
+        ["integritySentinel", "SHA-256 防篡改哨兵", "新会话启动时核验本地镜像目录 manifest.sha256"],
+      ];
+      const SLOTS = ["slotA", "slotB", "slotC", "slotD", "slotE", "slotF"];
+      let nextId = 1;
+      const pending = new Map();
+      let curConfig = null;
+
+      const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const toast = (m) => { const el = document.getElementById("toast"); el.textContent = m; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1800); };
+      const notify = (method, params) => window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+      const request = (method, params) => {
+        const id = nextId++;
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+          setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error("timeout")); } }, 10000);
+        });
+      };
+      const parsePayload = (res) => {
+        if (!res) return null;
+        if (res.structuredContent) return res.structuredContent;
+        const txt = res.content && res.content[0] && res.content[0].text;
+        if (txt) { try { return JSON.parse(txt); } catch { return null; } }
+        return null;
+      };
+      const applyTheme = (ctx) => {
+        const vars = ctx && ctx.styles && ctx.styles.variables;
+        if (!vars) return;
+        for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
+      };
+      const callTool = async (name, args) => parsePayload(await request("tools/call", { name, arguments: args || {} }));
+
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.id && pending.has(msg.id)) {
+          const { resolve, reject } = pending.get(msg.id);
+          pending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || "RPC error"));
+          else resolve(msg.result);
+        } else if (msg.method === "ui/notifications/tool-result" && msg.params) {
+          const p = parsePayload(msg.params); if (p) render(p);
+        } else if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
+          applyTheme(msg.params);
+        }
+      });
+
+      function updateTitle(name) {
+        const clean = (name || "").trim();
+        const t = clean ? `${clean}·心律` : "心律";
+        document.getElementById("hdrTitle").textContent = t;
+        document.title = t;
+      }
+
+      function render(data) {
+        if (!data || !data.config || !data.summary) return;
+        curConfig = data.config;
+        const s = data.summary;
+        updateTitle(curConfig.selfName);
+        document.getElementById("hdrTier").textContent = curConfig.enabled ? s.tier : "已关闭";
+        document.getElementById("moodLine").textContent = s.line || "状态平稳";
+        document.getElementById("waitMeta").textContent = s.waitMinutes > 0 ? `距上次对话 ${s.waitMinutes} 分钟` : "刚刚在线";
+
+        const togglesEl = document.getElementById("toggles");
+        togglesEl.innerHTML = TOGGLE_DEFS.map(([key, name, desc]) => `
+          <div class="toggle-row">
+            <div class="toggle-info"><div class="toggle-name">${esc(name)}</div><div class="toggle-desc">${esc(desc)}</div></div>
+            <label class="switch"><input type="checkbox" data-key="${esc(key)}" ${curConfig[key] ? "checked" : ""} /><span class="slider"></span></label>
+          </div>
+        `).join("");
+        togglesEl.querySelectorAll("input[type=checkbox]").forEach((inp) => {
+          inp.addEventListener("change", async () => {
+            try {
+              const out = await callTool("app_save_config", { [inp.dataset.key]: inp.checked });
+              if (out) { render(out); toast("已保存开关"); }
+            } catch (e) { toast("保存失败：" + e.message); }
+          });
+        });
+
+        document.getElementById("formGrid").innerHTML = `
+          <div class="field"><label>自身称呼 (selfName，联动标题)</label><input id="f_selfName" placeholder="留空则显示“心律”" value="${esc(curConfig.selfName)}" /></div>
+          <div class="field"><label>对方称呼 (userName)</label><input id="f_userName" value="${esc(curConfig.userName)}" /></div>
+          ${SLOTS.map((k) => `
+            <div class="field"><label>${esc(k)} 名称</label><input id="f_lbl_${k}" value="${esc(curConfig.partLabels[k])}" /></div>
+            <div class="field"><label>${esc(k)} 上限(h)</label><input id="f_max_${k}" type="number" min="1" max="240" step="1" value="${esc(curConfig.partMaxHours[k])}" /></div>
+          `).join("")}
+          <div class="field wide"><label>防篡改镜像目录 (留空则跳过校验)</label><input id="f_vaultDir" placeholder="例如 /path/to/vault" value="${esc(curConfig.vaultDir)}" /></div>
+        `;
+        document.getElementById("f_selfName").addEventListener("input", (e) => updateTitle(e.target.value));
+
+        const b = s.body;
+        document.getElementById("bodyCard").style.opacity = curConfig.bodyEnabled ? "1" : "0.5";
+        document.getElementById("globalBars").innerHTML = [
+          ["过载 (overload)", b.overload, "warn"],
+          ["余韵 (fullness)", b.fullness, ""],
+          ["冲动 (urge)", b.urge, b.urgeReady ? "danger" : ""],
+        ].map(([label, val, cls]) => {
+          const pct = Math.round((val || 0) * 100);
+          return `<div class="bar-item"><div class="bar-top"><span>${esc(label)}</span><span>${pct}%</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div></div>`;
+        }).join("");
+
+        document.getElementById("partBars").innerHTML = Object.entries(b.parts || {}).map(([k, m]) => {
+          const cls = m.recovery >= 85 ? "ok" : m.recovery >= 45 ? "warn" : "danger";
+          return `<div class="bar-item"><div class="bar-top"><span>${esc(m.label)} (${m.sensitivity}x)</span><span>${m.recovery}%${m.remainingHours > 0 ? ` · ${m.remainingHours}h` : ""}</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${m.recovery}%"></div></div></div>`;
+        }).join("");
+
+        const marks = b.marks || [];
+        document.getElementById("marksList").innerHTML = marks.length === 0 ? `<span class="empty">当前无活跃留痕</span>` : marks.map((m) => `<span class="chip">${esc(m.label)} · ${esc(m.desc)} (${m.remainPct}%)</span>`).join("");
+        const secrets = b.unconfessedSecrets || [];
+        document.getElementById("secretsList").innerHTML = secrets.length === 0 ? `<span class="empty">无未确认记录</span>` : secrets.map((x) => `<div class="toggle-row" style="padding:7px 10px;"><span style="font-size:12px;">[${esc(x.action)}] ${esc(x.text)}</span></div>`).join("");
+        document.getElementById("dimBars").innerHTML = Object.entries(s.dimensions || {}).map(([k, d]) => {
+          const pct = Math.round((d.value || 0) * 100);
+          return `<div class="bar-item"><div class="bar-top"><span>${esc(d.label)}</span><span>${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div></div>`;
+        }).join("");
+      }
+
+      document.getElementById("btnRefresh").addEventListener("click", async () => {
+        try { const out = await callTool("app_get_dashboard", {}); if (out) { render(out); toast("已刷新"); } } catch (e) { toast("刷新失败：" + e.message); }
+      });
+      document.getElementById("btnSaveForm").addEventListener("click", async () => {
+        const partMaxHours = {}; const partLabels = {};
+        for (const k of SLOTS) {
+          const n = Number(document.getElementById("f_max_" + k).value);
+          if (Number.isFinite(n) && n >= 1) partMaxHours[k] = n;
+          partLabels[k] = document.getElementById("f_lbl_" + k).value;
+        }
+        try {
+          const out = await callTool("app_save_config", {
+            selfName: document.getElementById("f_selfName").value,
+            userName: document.getElementById("f_userName").value,
+            vaultDir: document.getElementById("f_vaultDir").value,
+            partMaxHours, partLabels,
+          });
+          if (out) { render(out); toast("参数已保存（侧栏名称需刷新 MCP 或重启）"); }
+        } catch (e) { toast("保存失败：" + e.message); }
+      });
+      document.getElementById("btnCare").addEventListener("click", async () => {
+        try { const out = await callTool("app_body_action", { action: "care", ratio: 0.2 }); if (out) { render(out); toast("温柔护理完成 (-20%)"); } } catch (e) { toast("操作失败：" + e.message); }
+      });
+      document.getElementById("btnConfess").addEventListener("click", async () => {
+        try { const out = await callTool("app_body_action", { action: "confess" }); if (out) { render(out); toast("已标为已确认"); } } catch (e) { toast("操作失败：" + e.message); }
+      });
+
+      (async () => {
+        try {
+          const res = await request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "mood-pulse-settings", version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline"] } });
+          if (res && res.hostContext) applyTheme(res.hostContext);
+          notify("ui/notifications/initialized", {});
+          const data = await callTool("app_get_dashboard", {});
+          if (data) render(data);
+        } catch (_) {}
+      })();
+    })();
+  </script>
+</body>
+</html>

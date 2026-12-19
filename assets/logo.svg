@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="coralGrad" x1="16" y1="22" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6b6b"/>
+      <stop offset="55%" stop-color="#ff4d6d"/>
+      <stop offset="100%" stop-color="#ff8fa3"/>
+    </linearGradient>
+  </defs>
+  <path
+    d="M64 106C64 106 23 80.5 23 49.5C23 35.4 33.9 25 46.8 25C54.6 25 60.8 29.1 64 34.8C67.2 29.1 73.4 25 81.2 25C94.1 25 105 35.4 105 49.5C105 80.5 64 106 64 106Z"
+    stroke="url(#coralGrad)"
+    stroke-width="8.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M11 61C17 61 19 67.5 25.5 67.5C32 67.5 34.5 55.5 41.5 55.5C48.5 55.5 54 67.5 64 67.5C74 67.5 79.5 55.5 86.5 55.5C93.5 55.5 96 67.5 102.5 67.5C109 67.5 111 61 117 61"
+    stroke="url(#coralGrad)"
+    stroke-width="8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
