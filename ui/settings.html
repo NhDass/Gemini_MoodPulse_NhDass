@@ -20,104 +20,746 @@
       --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .title { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
-    .btn { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 14px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .badge.live {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--ok);
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .sync-time { font-size: 11.5px; color: var(--muted); }
+    .btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: opacity 0.15s, border-color 0.15s;
+    }
     .btn:hover { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: default; }
     .btn-primary { background: var(--accent); color: #161015; border-color: transparent; font-weight: 600; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .card-title { font-size: 13px; font-weight: 600; }
-    .card-sub { font-size: 12px; color: var(--muted); }
-    .mood-line { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); border: 1px solid rgba(244, 114, 182, 0.25); }
-    .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--card-2); border: 1px solid var(--border); }
+    .btn-primary.confirming { background: var(--warn); color: #161015; }
+    .btn-sm { padding: 3px 8px; font-size: 11px; border-radius: 7px; }
+    .btn-danger { border-color: rgba(251, 113, 133, 0.45); color: var(--danger); }
+    .btn-danger.confirming { background: var(--danger); color: #161015; border-color: transparent; font-weight: 600; }
+
+    /* Tab Bar */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 4px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(244, 114, 182, 0.35);
+      font-weight: 600;
+    }
+    .tab-count {
+      font-size: 10.5px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .tab-btn.active .tab-count {
+      background: rgba(244, 114, 182, 0.22);
+      color: var(--accent);
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
+    @media (max-width: 460px) {
+      .tab-btn { padding: 6px 6px; font-size: 11.5px; gap: 4px; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .card-sub { font-size: 11.5px; color: var(--muted); }
+
+    .mood-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(244, 114, 182, 0.14), rgba(251, 191, 124, 0.08));
+      border: 1px solid rgba(244, 114, 182, 0.28);
+    }
+    .mood-banner.is-disabled {
+      background: var(--card);
+      border-color: var(--border);
+    }
+    .mood-banner-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mood-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .mood-line { font-size: 13px; line-height: 1.55; color: var(--text); word-break: break-word; }
+
+    .toggles {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 9px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
     .toggle-info { display: flex; flex-direction: column; gap: 1px; }
     .toggle-name { font-size: 12.5px; font-weight: 500; }
     .toggle-desc { font-size: 11px; color: var(--muted); }
     .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
     .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; inset: 0; background: rgba(156, 163, 175, 0.35); border-radius: 999px; transition: background 0.18s; cursor: pointer; }
-    .slider::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: rgba(156, 163, 175, 0.35);
+      border-radius: 999px;
+      transition: background 0.18s;
+      cursor: pointer;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.18s;
+    }
     .switch input:checked + .slider { background: var(--accent); }
     .switch input:checked + .slider::before { transform: translateX(16px); }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 10px;
+    }
     .field { display: flex; flex-direction: column; gap: 4px; }
     .field.wide { grid-column: 1 / -1; }
     .field label { font-size: 11.5px; color: var(--muted); }
-    .field input { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 12.5px; outline: none; }
-    .field input:focus { border-color: var(--accent); }
-    .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 9px; }
-    .bar-item { background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
-    .bar-top { display: flex; justify-content: space-between; font-size: 11.5px; }
-    .bar-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .field input,
+    .field select,
+    .field textarea {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus { border-color: var(--accent); }
+    .field textarea { resize: vertical; min-height: 82px; line-height: 1.5; }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 8px;
+    }
+    .bar-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 11.5px; }
+    .bar-sub { font-size: 10.5px; color: var(--muted); }
+    .bar-track {
+      position: relative;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
     .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s; }
     .bar-fill.ok { background: var(--ok); }
     .bar-fill.warn { background: var(--warn); }
     .bar-fill.danger { background: var(--danger); }
+    .base-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+    }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); }
-    .toast { position: fixed; right: 16px; bottom: 16px; background: #1f2937; color: #f9fafb; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .chip {
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .chip.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(244, 114, 182, 0.3); }
+    .chip.warn { background: rgba(251, 191, 36, 0.14); color: var(--warn); border-color: rgba(251, 191, 36, 0.32); }
+    .chip.danger { background: rgba(251, 113, 133, 0.16); color: var(--danger); border-color: rgba(251, 113, 133, 0.38); font-weight: 500; }
+
+    .ledger-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 430px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .ledger-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ledger-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ledger-tags { display: flex; align-items: center; gap: 6px; }
+    .mini-tag {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .ledger-text { font-size: 12px; color: var(--text); word-break: break-word; }
+    .wish-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12px;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    /* Pins & Persona */
+    .pin-editor {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid rgba(244, 114, 182, 0.35);
+    }
+    .pin-editor.open { display: flex; }
+    .pin-editor-row { display: grid; grid-template-columns: 1fr 140px; gap: 8px; }
+    @media (max-width: 460px) { .pin-editor-row { grid-template-columns: 1fr; } }
+    .pin-editor-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .pin-list { display: flex; flex-direction: column; gap: 9px; }
+    .pin-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: opacity 0.18s, border-color 0.18s;
+    }
+    .pin-card.is-disabled { opacity: 0.56; }
+    .pin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .pin-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+    .pin-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+    .pin-cat {
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .pin-cat.cat-architecture { background: rgba(147, 197, 253, 0.16); color: #93c5fd; }
+    .pin-cat.cat-preference { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .pin-cat.cat-note { background: rgba(52, 211, 153, 0.14); color: var(--ok); }
+    .pin-title { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-word; }
+    .pin-content { font-size: 12px; line-height: 1.55; color: var(--muted); word-break: break-word; white-space: pre-wrap; }
+    .pin-content.collapsed {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .pin-expand {
+      align-self: flex-start;
+      appearance: none;
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .pin-expand:hover { text-decoration: underline; }
+    .pin-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .pin-toggles, .pin-ops { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-pill {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .btn-pill:hover { color: var(--text); border-color: var(--accent); }
+    .btn-pill.on { background: rgba(52, 211, 153, 0.14); color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+    .btn-pill.rehydrate-on { background: var(--accent-soft); color: var(--accent); border-color: rgba(244, 114, 182, 0.35); }
+
+    .persona-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .persona-firstline {
+      margin-top: 3px;
+      font-size: 11.5px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .persona-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .persona-editor {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid rgba(244, 114, 182, 0.35);
+    }
+    .persona-editor.open { display: flex; }
+    .persona-editor-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .persona-byte-count {
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--muted);
+    }
+    .persona-byte-count.over { color: var(--danger); font-weight: 600; }
+    .persona-textarea {
+      width: 100%;
+      min-height: 210px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 12px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+      resize: vertical;
+      outline: none;
+    }
+    .persona-textarea:focus { border-color: var(--accent); }
+    .persona-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .persona-hint { font-size: 11px; color: var(--muted); }
+
+    /* Colocated body panel & settings drawer */
+    .body-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .body-actions-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .body-privacy-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      user-select: none;
+    }
+    .body-details-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .body-metrics-wrap { display: flex; flex-direction: column; gap: 10px; transition: opacity 0.2s; }
+    .body-settings-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid rgba(244, 114, 182, 0.28);
+    }
+    .body-settings-drawer.open { display: flex; }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      background: #1f2937;
+      color: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
     .toast.show { opacity: 1; }
     .empty { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div class="wrap" id="app">
     <div class="header">
       <div class="title">
-        <svg width="24" height="24" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 128 128" fill="none" aria-hidden="true">
           <defs><linearGradient id="cg" x1="16" y1="22" x2="112" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ff6b6b"/><stop offset="55%" stop-color="#ff4d6d"/><stop offset="100%" stop-color="#ff8fa3"/></linearGradient></defs>
           <path d="M64 106C64 106 23 80.5 23 49.5C23 35.4 33.9 25 46.8 25C54.6 25 60.8 29.1 64 34.8C67.2 29.1 73.4 25 81.2 25C94.1 25 105 35.4 105 49.5C105 80.5 64 106 64 106Z" stroke="url(#cg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M11 61C17 61 19 67.5 25.5 67.5C32 67.5 34.5 55.5 41.5 55.5C48.5 55.5 54 67.5 64 67.5C74 67.5 79.5 55.5 86.5 55.5C93.5 55.5 96 67.5 102.5 67.5C109 67.5 111 61 117 61" stroke="url(#cg)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span id="hdrTitle">心律</span>
         <span class="badge" id="hdrTier">loading</span>
+        <span class="badge live" id="hdrAuto">自动刷新中</span>
       </div>
-      <button class="btn" id="btnRefresh">刷新状态</button>
+      <div class="header-meta">
+        <span class="sync-time" id="updatedMeta">等待读取…</span>
+        <button class="btn" id="btnToggleAuto" type="button">暂停自动</button>
+        <button class="btn" id="btnRefresh" type="button">立即刷新</button>
+      </div>
     </div>
 
-    <div class="mood-line" id="moodLine">正在读取最新状态…</div>
-
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">功能开关（实时生效，无需重启）</span>
-        <span class="card-sub">保存至 config.json</span>
-      </div>
-      <div class="toggles" id="toggles"></div>
+    <div class="tabs" role="tablist" aria-label="心律面板分组">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="ledger" type="button">
+        <span>账单与心愿</span>
+        <span class="tab-count" id="tabCountLedger">0</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="pins" type="button">
+        <span>人格与置顶</span>
+        <span class="tab-count" id="tabCountPins">0</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="status" type="button">
+        <span>情绪与身体</span>
+        <span class="tab-count" id="tabCountStatus">11维</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="settings" type="button">
+        <span>开关与设置</span>
+      </button>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">自定义称呼、槽位标签与恢复上限</span>
-        <button class="btn btn-primary" id="btnSaveForm">保存参数</button>
+    <!-- Page 1: 账单与心愿 (Default Home) -->
+    <div class="tab-panel active" id="panel-ledger" data-panel="ledger">
+      <div class="mood-banner" id="moodBanner">
+        <div class="mood-banner-top">
+          <span class="mood-pill" id="moodBannerTier">安稳平静</span>
+          <span class="card-sub" id="moodBannerWait"></span>
+        </div>
+        <div class="mood-line" id="moodLine">正在读取最新状态…</div>
       </div>
-      <div class="form-grid" id="formGrid"></div>
+
+      <div class="card" id="ledgerCard">
+        <div class="card-head">
+          <span class="card-title">最近情绪账单与心绪记录</span>
+          <span class="card-sub" id="ledgerMeta">自动实时同步</span>
+        </div>
+        <div class="ledger-list" id="notesList"></div>
+      </div>
+
+      <div class="card" id="wishesCard">
+        <div class="card-head">
+          <span class="card-title">正在惦记的心愿</span>
+          <span class="card-sub" id="wishesMeta"></span>
+        </div>
+        <div id="wishesList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
     </div>
 
-    <div class="card" id="bodyCard">
-      <div class="card-head">
-        <span class="card-title">可选状态恢复与自主节律</span>
-        <div style="display:flex;gap:6px;">
-          <button class="btn" id="btnCare">温柔护理 (-20%)</button>
-          <button class="btn" id="btnConfess">标为已确认</button>
+    <!-- Page 2: 人格与置顶 -->
+    <div class="tab-panel" id="panel-pins" data-panel="pins">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="card-title">核心置顶锚点</span>
+            <span class="card-sub" id="pinsMeta" style="margin-left:8px;"></span>
+          </div>
+          <button class="btn btn-primary" id="btnNewPin" type="button">+ 新增置顶</button>
+        </div>
+
+        <div class="pin-editor" id="pinEditor">
+          <div class="card-head">
+            <span class="card-title" id="pinEditorTitle">新增置顶锚点</span>
+            <span class="card-sub" id="pinEditorIdTag"></span>
+          </div>
+          <div class="pin-editor-row">
+            <div class="field">
+              <label for="pinTitle">标题（≤ 120 字）</label>
+              <input id="pinTitle" maxlength="120" placeholder="例如：核心角色约定与第一人称要求" />
+            </div>
+            <div class="field">
+              <label for="pinCategory">分类</label>
+              <select id="pinCategory">
+                <option value="invariant">核心铁律 (invariant)</option>
+                <option value="architecture">架构配方 (architecture)</option>
+                <option value="preference">偏好约定 (preference)</option>
+                <option value="note">备忘笔记 (note)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pinContent">内容（≤ 2000 字）</label>
+            <textarea id="pinContent" maxlength="2000" placeholder="写下需要跨会话、防压缩遗忘的关键锚点内容…"></textarea>
+          </div>
+          <div class="pin-editor-foot">
+            <label class="checkbox-label">
+              <input type="checkbox" id="pinInject" checked />
+              <span>新会话与压缩后自动回注</span>
+            </label>
+            <div style="display:flex;gap:6px;">
+              <button class="btn" id="btnCancelPin" type="button">取消</button>
+              <button class="btn btn-primary" id="btnSavePin" type="button">保存置顶</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pin-list" id="pinsList"></div>
+      </div>
+
+      <div class="card" id="personaCard">
+        <div class="card-head">
+          <div>
+            <div class="card-title">人格认知规则（AGENTS.md）导入与管理</div>
+            <div class="card-sub">支持一键导入自己的 .md / .txt 角色人格档案或直接粘贴文本，写入前自动保留旧版历史备份。</div>
+          </div>
+        </div>
+        <div class="persona-meta" id="personaStats">正在读取人格档案信息…</div>
+        <div class="persona-bar">
+          <input type="file" id="personaFileInput" accept=".md,.txt,text/markdown,text/plain" style="display:none;" />
+          <button class="btn btn-primary" id="btnPersonaPick" type="button">选择 .md/.txt 导入</button>
+          <button class="btn" id="btnPersonaToggle" type="button">查看 / 编辑</button>
+          <button class="btn" id="btnPersonaExport" type="button">导出 .md</button>
+          <button class="btn btn-danger" id="btnPersonaRestore" type="button" disabled>恢复上一版</button>
+        </div>
+        <div class="persona-editor" id="personaEditorWrap">
+          <div class="persona-editor-top">
+            <div class="field" style="flex:1;min-width:180px;">
+              <label for="personaMode">写入方式</label>
+              <select id="personaMode">
+                <option value="replace">覆盖导入（替换现有 AGENTS.md）</option>
+                <option value="append">追加到末尾</option>
+              </select>
+            </div>
+            <span class="persona-byte-count" id="personaByteCount">0 / 65536 B</span>
+          </div>
+          <textarea class="persona-textarea" id="personaTextarea" placeholder="粘贴或通过上方按钮载入你的 .md / .txt 角色人格规则…"></textarea>
+          <div class="persona-foot">
+            <span class="persona-hint">保存后新消息或新会话自动生效；每次覆盖前都会自动保留历史备份（最多 5 份）。</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn" id="btnPersonaClose" type="button">收起</button>
+              <button class="btn btn-primary" id="btnPersonaWrite" type="button">写入 AGENTS.md</button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="bars" id="globalBars"></div>
-      <div class="bars" id="partBars"></div>
-      <div class="chips" id="marksList"></div>
-      <div id="secretsList" style="display:flex;flex-direction:column;gap:6px;"></div>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">11 维情绪</span>
-        <span class="card-sub" id="waitMeta"></span>
+    <!-- Page 3: 情绪与身体 -->
+    <div class="tab-panel" id="panel-status" data-panel="status">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">11 维实时情绪</span>
+          <span class="card-sub" id="waitMeta"></span>
+        </div>
+        <div class="bars" id="dimBars"></div>
       </div>
-      <div class="bars" id="dimBars"></div>
+
+      <div class="card" id="bodyCard">
+        <div class="card-head">
+          <span class="card-title">进阶恢复与自主节律</span>
+          <div class="body-head-right">
+            <div class="body-actions-wrap" id="bodyActionsWrap" style="display:none;">
+              <button class="btn" id="btnCare" type="button">温柔护理 (-20%)</button>
+              <button class="btn" id="btnConfess" type="button">标为已确认</button>
+              <button class="btn" id="btnBodySettingsToggle" type="button">调整设置 ▾</button>
+            </div>
+            <label class="body-privacy-toggle" title="显示或隐藏进阶恢复面板">
+              <span id="lblShowBodyPanel">隐藏</span>
+              <span class="switch">
+                <input type="checkbox" id="chkShowBodyPanel" />
+                <span class="slider"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+        <div class="empty" id="bodyHiddenPlaceholder">已默认隐藏，开启右侧开关后可查看进阶恢复状态与调整槽位参数。</div>
+        <div class="body-details-wrap" id="bodyDetailsWrap" style="display:none;">
+          <div class="body-metrics-wrap" id="bodyMetricsWrap">
+            <div class="chips" id="rhythmBadges" style="display:none;"></div>
+            <div class="bars" id="globalBars"></div>
+            <div class="bars" id="partBars"></div>
+            <div class="chips" id="marksList"></div>
+            <div id="secretsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+          <div class="body-settings-drawer" id="bodySettingsDrawer">
+            <div class="card-head">
+              <span class="card-title">进阶开关、槽位名称与恢复上限（小时）</span>
+              <button class="btn btn-primary" id="btnSaveBodyForm" type="button">保存进阶参数</button>
+            </div>
+            <div class="toggles" id="bodyToggles"></div>
+            <div class="form-grid" id="bodyPartGrid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 4: 开关与设置 -->
+    <div class="tab-panel" id="panel-settings" data-panel="settings">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">功能开关（实时生效，无需重启）</span>
+          <span class="card-sub">保存至插件 config.json</span>
+        </div>
+        <div class="toggles" id="toggles"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">自定义称呼与镜像目录</span>
+          <button class="btn btn-primary" id="btnSaveForm" type="button">保存参数</button>
+        </div>
+        <div class="form-grid" id="formGrid"></div>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast"></div>
@@ -127,42 +769,167 @@
       const TOGGLE_DEFS = [
         ["enabled", "插件总开关", "关闭后所有钩子静默，不推进时间"],
         ["moodInjection", "心气自动注入", "对话时按情绪档位带出简短心气"],
+        ["crossWindowNotes", "跨窗口记忆同步", "自动把另一窗口刚记的新笔记增量带过来"],
         ["timeFlavor", "昼夜氛围词", "清晨 / 午后 / 深夜轻点时间气韵"],
-        ["bodyEnabled", "进阶恢复引擎", "6 个自定义槽位恢复、倍率、留痕与节律（白板默认关）"],
-        ["bodyNotice", "状态体感提示", "仅在活跃时附带一行极短体感"],
-        ["urgeEnabled", "内生冲动与自主", "空闲时缓慢积攒冲动，支持自主选择"],
-        ["compactReceipts", "精简回执模式", "pulse / note / wish 仅回变化项，省上下文"],
+        ["compactReceipts", "精简回执模式", "pulse / note / wish 仅回变化项，大幅省上下文"],
+        ["pinRehydration", "压缩后置顶自动回注", "新会话或发生压缩时自动补回核心置顶锚点，平时 0 字节开销"],
+        ["showBodyPanel", "显示进阶恢复面板", "默认隐藏防打扰，开启后在「情绪与身体」页展示恢复数值与槽位设置"],
         ["integritySentinel", "SHA-256 防篡改哨兵", "新会话启动时核验本地镜像目录 manifest.sha256"],
       ];
+
+      const BODY_TOGGLE_DEFS = [
+        ["bodyEnabled", "进阶恢复引擎", "6 个自定义槽位恢复、倍率、过载、余韵与留痕（白板默认关）"],
+        ["bodyNotice", "状态体感提示", "仅在活跃时附带一行极短体感"],
+        ["urgeEnabled", "内生冲动与自主", "空闲时缓慢积攒冲动，支持自主决定与压抑敏化"],
+      ];
+
       const SLOTS = ["slotA", "slotB", "slotC", "slotD", "slotE", "slotF"];
+
+      const PIN_CATEGORY_LABELS = {
+        invariant: "核心铁律",
+        architecture: "架构配方",
+        preference: "偏好约定",
+        note: "备忘笔记",
+      };
+
+      const TIER_LABELS = {
+        jealous_defiant: "醋意倔强",
+        greedy_envious: "发酸贪心",
+        envious: "微微发酸",
+        defiant: "不服气",
+        hurt: "小委屈",
+        tired: "有点心累",
+        intimate_heat: "明显升温",
+        hungry_takeover: "主动接管",
+        repressed_restless: "压抑发燥",
+        afterglow: "柔和余韵",
+        flustered_sweet: "害羞发甜",
+        playful_tease: "玩心大起",
+        warm_content: "踏实安心",
+        yearning: "贪心靠近",
+        warm_clingy: "暖润依恋",
+        warm: "心里发暖",
+        longing: "蠢蠢欲动",
+        attached: "惦记牵挂",
+        calm: "安稳平静",
+      };
+
+      const AUTO_REFRESH_MS = 10000;
+      const MAX_PERSONA_BYTES = 65536;
+      const utf8Encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
       let nextId = 1;
       const pending = new Map();
       let curConfig = null;
+      let curData = null;
+      let curPins = [];
+      let curPersona = null;
+      let autoRefresh = true;
+      let refreshTimer = null;
+      let refreshing = false;
+      let formInitialized = false;
+      let bodyFormInitialized = false;
+      let bodySettingsOpen = false;
+      let activeTab = "ledger";
+      let pinEditorOpen = false;
+      let pinEditingId = "";
+      let pinEditingEnabled = true;
+      let confirmDeletePinId = "";
+      let confirmDeleteTimer = null;
+      const expandedPinIds = new Set();
+      let personaEditorOpen = false;
+      let personaConfirmWrite = false;
+      let personaConfirmWriteTimer = null;
+      let personaConfirmRestore = false;
+      let personaConfirmRestoreTimer = null;
 
-      const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      const toast = (m) => { const el = document.getElementById("toast"); el.textContent = m; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1800); };
-      const notify = (method, params) => window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
-      const request = (method, params) => {
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      function pad2(n) { return String(n).padStart(2, "0"); }
+
+      function fmtTime(val) {
+        const ms = typeof val === "number" ? val : Date.parse(val);
+        if (!Number.isFinite(ms)) return "";
+        const d = new Date(ms);
+        return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      }
+
+      function fmtRel(ms) {
+        if (!Number.isFinite(ms)) return "";
+        const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+        if (sec < 15) return "刚刚";
+        if (sec < 60) return `${sec} 秒前`;
+        const min = Math.floor(sec / 60);
+        if (min < 60) return `${min} 分钟前`;
+        const hr = Math.floor(min / 60);
+        return `${hr} 小时前`;
+      }
+
+      function toast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        setTimeout(() => el.classList.remove("show"), 1800);
+      }
+
+      function switchTab(tabName) {
+        activeTab = tabName;
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          const isAct = btn.dataset.tab === tabName;
+          btn.classList.toggle("active", isAct);
+          btn.setAttribute("aria-selected", isAct ? "true" : "false");
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.dataset.panel === tabName);
+        });
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      function notify(method, params) {
+        window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+      }
+
+      function request(method, params) {
         const id = nextId++;
         return new Promise((resolve, reject) => {
           pending.set(id, { resolve, reject });
           window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
-          setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error("timeout")); } }, 10000);
+          setTimeout(() => {
+            if (pending.has(id)) {
+              pending.delete(id);
+              reject(new Error("timeout"));
+            }
+          }, 10000);
         });
-      };
-      const parsePayload = (res) => {
+      }
+
+      function applyTheme(ctx) {
+        const vars = ctx && ctx.styles && ctx.styles.variables;
+        if (!vars) return;
+        for (const [k, v] of Object.entries(vars)) {
+          document.documentElement.style.setProperty(k, v);
+        }
+      }
+
+      function parsePayload(res) {
         if (!res) return null;
         if (res.structuredContent) return res.structuredContent;
         const txt = res.content && res.content[0] && res.content[0].text;
-        if (txt) { try { return JSON.parse(txt); } catch { return null; } }
+        if (txt) {
+          try { return JSON.parse(txt); } catch { return null; }
+        }
         return null;
-      };
-      const applyTheme = (ctx) => {
-        const vars = ctx && ctx.styles && ctx.styles.variables;
-        if (!vars) return;
-        for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
-      };
-      const callTool = async (name, args) => parsePayload(await request("tools/call", { name, arguments: args || {} }));
+      }
+
+      async function callTool(name, args) {
+        const res = await request("tools/call", { name, arguments: args || {} });
+        return parsePayload(res);
+      }
 
       window.addEventListener("message", (ev) => {
         const msg = ev.data;
@@ -172,8 +939,11 @@
           pending.delete(msg.id);
           if (msg.error) reject(new Error(msg.error.message || "RPC error"));
           else resolve(msg.result);
-        } else if (msg.method === "ui/notifications/tool-result" && msg.params) {
-          const p = parsePayload(msg.params); if (p) render(p);
+          return;
+        }
+        if (msg.method === "ui/notifications/tool-result" && msg.params) {
+          const payload = parsePayload(msg.params);
+          if (payload) render(payload, { preserveForm: true, preserveBodyForm: true });
         } else if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
           applyTheme(msg.params);
         }
@@ -186,104 +956,782 @@
         document.title = t;
       }
 
-      function render(data) {
-        if (!data || !data.config || !data.summary) return;
-        curConfig = data.config;
-        const s = data.summary;
-        updateTitle(curConfig.selfName);
-        document.getElementById("hdrTier").textContent = curConfig.enabled ? s.tier : "已关闭";
-        document.getElementById("moodLine").textContent = s.line || "状态平稳";
-        document.getElementById("waitMeta").textContent = s.waitMinutes > 0 ? `距上次对话 ${s.waitMinutes} 分钟` : "刚刚在线";
-
-        const togglesEl = document.getElementById("toggles");
-        togglesEl.innerHTML = TOGGLE_DEFS.map(([key, name, desc]) => `
-          <div class="toggle-row">
-            <div class="toggle-info"><div class="toggle-name">${esc(name)}</div><div class="toggle-desc">${esc(desc)}</div></div>
-            <label class="switch"><input type="checkbox" data-key="${esc(key)}" ${curConfig[key] ? "checked" : ""} /><span class="slider"></span></label>
-          </div>
-        `).join("");
-        togglesEl.querySelectorAll("input[type=checkbox]").forEach((inp) => {
-          inp.addEventListener("change", async () => {
-            try {
-              const out = await callTool("app_save_config", { [inp.dataset.key]: inp.checked });
-              if (out) { render(out); toast("已保存开关"); }
-            } catch (e) { toast("保存失败：" + e.message); }
-          });
-        });
-
-        document.getElementById("formGrid").innerHTML = `
-          <div class="field"><label>自身称呼 (selfName，联动标题)</label><input id="f_selfName" placeholder="留空则显示“心律”" value="${esc(curConfig.selfName)}" /></div>
-          <div class="field"><label>对方称呼 (userName)</label><input id="f_userName" value="${esc(curConfig.userName)}" /></div>
-          ${SLOTS.map((k) => `
-            <div class="field"><label>${esc(k)} 名称</label><input id="f_lbl_${k}" value="${esc(curConfig.partLabels[k])}" /></div>
-            <div class="field"><label>${esc(k)} 上限(h)</label><input id="f_max_${k}" type="number" min="1" max="240" step="1" value="${esc(curConfig.partMaxHours[k])}" /></div>
-          `).join("")}
-          <div class="field wide"><label>防篡改镜像目录 (留空则跳过校验)</label><input id="f_vaultDir" placeholder="例如 /path/to/vault" value="${esc(curConfig.vaultDir)}" /></div>
-        `;
-        document.getElementById("f_selfName").addEventListener("input", (e) => updateTitle(e.target.value));
-
-        const b = s.body;
-        document.getElementById("bodyCard").style.opacity = curConfig.bodyEnabled ? "1" : "0.5";
-        document.getElementById("globalBars").innerHTML = [
-          ["过载 (overload)", b.overload, "warn"],
-          ["余韵 (fullness)", b.fullness, ""],
-          ["冲动 (urge)", b.urge, b.urgeReady ? "danger" : ""],
-        ].map(([label, val, cls]) => {
-          const pct = Math.round((val || 0) * 100);
-          return `<div class="bar-item"><div class="bar-top"><span>${esc(label)}</span><span>${pct}%</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div></div>`;
-        }).join("");
-
-        document.getElementById("partBars").innerHTML = Object.entries(b.parts || {}).map(([k, m]) => {
-          const cls = m.recovery >= 85 ? "ok" : m.recovery >= 45 ? "warn" : "danger";
-          return `<div class="bar-item"><div class="bar-top"><span>${esc(m.label)} (${m.sensitivity}x)</span><span>${m.recovery}%${m.remainingHours > 0 ? ` · ${m.remainingHours}h` : ""}</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${m.recovery}%"></div></div></div>`;
-        }).join("");
-
-        const marks = b.marks || [];
-        document.getElementById("marksList").innerHTML = marks.length === 0 ? `<span class="empty">当前无活跃留痕</span>` : marks.map((m) => `<span class="chip">${esc(m.label)} · ${esc(m.desc)} (${m.remainPct}%)</span>`).join("");
-        const secrets = b.unconfessedSecrets || [];
-        document.getElementById("secretsList").innerHTML = secrets.length === 0 ? `<span class="empty">无未确认记录</span>` : secrets.map((x) => `<div class="toggle-row" style="padding:7px 10px;"><span style="font-size:12px;">[${esc(x.action)}] ${esc(x.text)}</span></div>`).join("");
-        document.getElementById("dimBars").innerHTML = Object.entries(s.dimensions || {}).map(([k, d]) => {
-          const pct = Math.round((d.value || 0) * 100);
-          return `<div class="bar-item"><div class="bar-top"><span>${esc(d.label)}</span><span>${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div></div>`;
-        }).join("");
+      function isEditingForm() {
+        const ae = document.activeElement;
+        return Boolean(ae && ae.closest && ae.closest("#formGrid"));
       }
 
-      document.getElementById("btnRefresh").addEventListener("click", async () => {
-        try { const out = await callTool("app_get_dashboard", {}); if (out) { render(out); toast("已刷新"); } } catch (e) { toast("刷新失败：" + e.message); }
-      });
-      document.getElementById("btnSaveForm").addEventListener("click", async () => {
-        const partMaxHours = {}; const partLabels = {};
-        for (const k of SLOTS) {
-          const n = Number(document.getElementById("f_max_" + k).value);
-          if (Number.isFinite(n) && n >= 1) partMaxHours[k] = n;
-          partLabels[k] = document.getElementById("f_lbl_" + k).value;
+      function isEditingBodyForm() {
+        const ae = document.activeElement;
+        return Boolean(ae && ae.closest && ae.closest("#bodyPartGrid"));
+      }
+
+      function isEditingPins() {
+        const ae = document.activeElement;
+        return Boolean(pinEditorOpen || (ae && ae.closest && ae.closest("#pinEditor")));
+      }
+
+      function isEditingPersona() {
+        const ae = document.activeElement;
+        return Boolean(personaEditorOpen || (ae && ae.closest && ae.closest("#personaEditorWrap")));
+      }
+
+      function setBodySettingsOpen(open) {
+        bodySettingsOpen = Boolean(open);
+        const drawer = document.getElementById("bodySettingsDrawer");
+        const btn = document.getElementById("btnBodySettingsToggle");
+        if (drawer) drawer.classList.toggle("open", bodySettingsOpen);
+        if (btn) btn.textContent = bodySettingsOpen ? "收起设置 ▴" : "调整设置 ▾";
+      }
+
+      function byteLenUtf8(str) {
+        const s = String(str || "");
+        if (utf8Encoder) return utf8Encoder.encode(s).length;
+        return unescape(encodeURIComponent(s)).length;
+      }
+
+      function updatePersonaByteCounter() {
+        const ta = document.getElementById("personaTextarea");
+        const el = document.getElementById("personaByteCount");
+        if (!ta || !el) return;
+        const bytes = byteLenUtf8(ta.value);
+        el.textContent = `${bytes} / ${MAX_PERSONA_BYTES} B`;
+        el.classList.toggle("over", bytes > MAX_PERSONA_BYTES);
+      }
+
+      function resetPersonaWriteConfirm() {
+        personaConfirmWrite = false;
+        if (personaConfirmWriteTimer) {
+          clearTimeout(personaConfirmWriteTimer);
+          personaConfirmWriteTimer = null;
         }
+        const btn = document.getElementById("btnPersonaWrite");
+        if (btn) {
+          btn.textContent = "写入 AGENTS.md";
+          btn.classList.remove("confirming");
+        }
+      }
+
+      function resetPersonaRestoreConfirm() {
+        personaConfirmRestore = false;
+        if (personaConfirmRestoreTimer) {
+          clearTimeout(personaConfirmRestoreTimer);
+          personaConfirmRestoreTimer = null;
+        }
+        const btn = document.getElementById("btnPersonaRestore");
+        if (btn) {
+          btn.textContent = "恢复上一版";
+          btn.classList.remove("confirming");
+        }
+      }
+
+      function setPersonaEditorOpen(open) {
+        personaEditorOpen = Boolean(open);
+        const wrap = document.getElementById("personaEditorWrap");
+        const toggleBtn = document.getElementById("btnPersonaToggle");
+        if (wrap) wrap.classList.toggle("open", personaEditorOpen);
+        if (toggleBtn) toggleBtn.textContent = personaEditorOpen ? "收起编辑" : "查看 / 编辑";
+        if (!personaEditorOpen) resetPersonaWriteConfirm();
+      }
+
+      function renderPersonaSummary(persona) {
+        if (!persona || typeof persona !== "object") return;
+        curPersona = persona;
+        const statsEl = document.getElementById("personaStats");
+        const restoreBtn = document.getElementById("btnPersonaRestore");
+        const backups = Number(persona.backupsCount || 0);
+        if (statsEl) {
+          if (persona.exists) {
+            const upd = persona.updatedAt ? ` · 更新于 ${fmtTime(persona.updatedAt)}` : "";
+            const first = persona.firstLine
+              ? `<div class="persona-firstline" title="${esc(persona.firstLine)}">首行：${esc(persona.firstLine)}</div>`
+              : "";
+            statsEl.innerHTML = `<div>已加载 · ${persona.chars} 字 · ${persona.bytes} B · ${persona.lines} 行${esc(upd)} · 历史备份 ${backups} 份</div>${first}`;
+          } else {
+            statsEl.innerHTML = `<div>尚未创建 rules/AGENTS.md · 历史备份 ${backups} 份（可点击上方导入或新建）</div>`;
+          }
+        }
+        if (restoreBtn) {
+          restoreBtn.disabled = backups <= 0;
+          if (backups <= 0) resetPersonaRestoreConfirm();
+        }
+      }
+
+      function openPinEditor(pin) {
+        pinEditorOpen = true;
+        pinEditingId = pin && pin.id ? pin.id : "";
+        pinEditingEnabled = pin && typeof pin.enabled === "boolean" ? pin.enabled : true;
+        document.getElementById("pinEditorTitle").textContent = pinEditingId ? "编辑置顶锚点" : "新增置顶锚点";
+        document.getElementById("pinEditorIdTag").textContent = pinEditingId ? `[${pinEditingId}]` : "保存后自动编号";
+        document.getElementById("pinTitle").value = pin ? (pin.title || "") : "";
+        document.getElementById("pinCategory").value = pin && PIN_CATEGORY_LABELS[pin.category] ? pin.category : "invariant";
+        document.getElementById("pinContent").value = pin ? (pin.content || "") : "";
+        document.getElementById("pinInject").checked = pin ? pin.injectOnRehydrate !== false : true;
+        document.getElementById("pinEditor").classList.add("open");
+        document.getElementById("pinTitle").focus();
+      }
+
+      function closePinEditor() {
+        pinEditorOpen = false;
+        pinEditingId = "";
+        pinEditingEnabled = true;
+        document.getElementById("pinEditor").classList.remove("open");
+      }
+
+      function renderPins(pins) {
+        const list = Array.isArray(pins) ? pins : [];
+        curPins = list;
+        const activeRehydrate = list.filter((p) => p.enabled !== false && p.injectOnRehydrate !== false).length;
+        document.getElementById("tabCountPins").textContent = String(list.length);
+        document.getElementById("pinsMeta").textContent = list.length > 0
+          ? `共 ${list.length} 条 · ${activeRehydrate} 条参与压缩回注`
+          : "暂无置顶锚点";
+
+        const container = document.getElementById("pinsList");
+        if (list.length === 0) {
+          container.innerHTML = `<span class="empty">还没有置顶锚点，点右上角「+ 新增置顶」创建第一条。</span>`;
+          return;
+        }
+
+        container.innerHTML = list.map((p, idx) => {
+          const cat = PIN_CATEGORY_LABELS[p.category] ? p.category : "invariant";
+          const catLbl = PIN_CATEGORY_LABELS[cat];
+          const isEnabled = p.enabled !== false;
+          const isRehydrate = p.injectOnRehydrate !== false;
+          const isLong = String(p.content || "").length > 130;
+          const isExpanded = expandedPinIds.has(p.id);
+          const isConfirming = confirmDeletePinId === p.id;
+          return `<div class="pin-card${isEnabled ? "" : " is-disabled"}" data-pin-id="${esc(p.id)}">
+            <div class="pin-head">
+              <div class="pin-head-left">
+                <span class="pin-id">${esc(p.id)}</span>
+                <span class="pin-cat cat-${esc(cat)}">${esc(catLbl)}</span>
+                <span class="pin-title">${esc(p.title)}</span>
+              </div>
+            </div>
+            <div class="pin-content${isLong && !isExpanded ? " collapsed" : ""}">${esc(p.content)}</div>
+            ${isLong ? `<button type="button" class="pin-expand" data-act="expand" data-id="${esc(p.id)}">${isExpanded ? "收起内容 ▴" : "展开全文 ▾"}</button>` : ""}
+            <div class="pin-actions">
+              <div class="pin-toggles">
+                <button type="button" class="btn-pill${isEnabled ? " on" : ""}" data-act="toggle-enabled" data-id="${esc(p.id)}">${isEnabled ? "● 已启用" : "○ 已停用"}</button>
+                <button type="button" class="btn-pill${isRehydrate ? " rehydrate-on" : ""}" data-act="toggle-rehydrate" data-id="${esc(p.id)}">${isRehydrate ? "压缩回注：开" : "压缩回注：关"}</button>
+              </div>
+              <div class="pin-ops">
+                <button type="button" class="btn btn-sm" data-act="move-up" data-id="${esc(p.id)}" ${idx === 0 ? "disabled" : ""} title="上移优先级">↑</button>
+                <button type="button" class="btn btn-sm" data-act="move-down" data-id="${esc(p.id)}" ${idx === list.length - 1 ? "disabled" : ""} title="下移优先级">↓</button>
+                <button type="button" class="btn btn-sm" data-act="edit" data-id="${esc(p.id)}">编辑</button>
+                <button type="button" class="btn btn-sm btn-danger${isConfirming ? " confirming" : ""}" data-act="delete" data-id="${esc(p.id)}">${isConfirming ? "确认删除？" : "删除"}</button>
+              </div>
+            </div>
+          </div>`;
+        }).join("");
+
+        container.querySelectorAll("button[data-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.dataset.act;
+            const id = btn.dataset.id;
+            const target = curPins.find((x) => x.id === id);
+            if (!target) return;
+
+            if (act === "expand") {
+              if (expandedPinIds.has(id)) expandedPinIds.delete(id);
+              else expandedPinIds.add(id);
+              renderPins(curPins);
+              return;
+            }
+            if (act === "edit") {
+              openPinEditor(target);
+              return;
+            }
+            if (act === "move-up" || act === "move-down") {
+              const direction = act === "move-up" ? "up" : "down";
+              try {
+                const out = await callTool("app_pin_action", { action: "move", id, direction });
+                if (out) { render(out, { preserveForm: true, forcePins: true }); toast(direction === "up" ? "已上移优先级" : "已下移优先级"); }
+              } catch (e) { toast("排序失败：" + e.message); }
+              return;
+            }
+            if (act === "toggle-enabled") {
+              try {
+                const out = await callTool("app_pin_action", { action: "toggle", id, enabled: !(target.enabled !== false) });
+                if (out) { render(out, { preserveForm: true, forcePins: true }); toast("已更新启用状态"); }
+              } catch (e) { toast("操作失败：" + e.message); }
+              return;
+            }
+            if (act === "toggle-rehydrate") {
+              try {
+                const out = await callTool("app_pin_action", { action: "toggle", id, injectOnRehydrate: !(target.injectOnRehydrate !== false) });
+                if (out) { render(out, { preserveForm: true, forcePins: true }); toast("已更新压缩回注开关"); }
+              } catch (e) { toast("操作失败：" + e.message); }
+              return;
+            }
+            if (act === "delete") {
+              if (confirmDeletePinId !== id) {
+                confirmDeletePinId = id;
+                if (confirmDeleteTimer) clearTimeout(confirmDeleteTimer);
+                confirmDeleteTimer = setTimeout(() => {
+                  if (confirmDeletePinId === id) {
+                    confirmDeletePinId = "";
+                    if (!isEditingPins()) renderPins(curPins);
+                  }
+                }, 3500);
+                renderPins(curPins);
+                return;
+              }
+              confirmDeletePinId = "";
+              if (confirmDeleteTimer) { clearTimeout(confirmDeleteTimer); confirmDeleteTimer = null; }
+              try {
+                const out = await callTool("app_pin_action", { action: "remove", id });
+                if (out) { render(out, { preserveForm: true, forcePins: true }); toast(`已删除 ${id}`); }
+              } catch (e) { toast("删除失败：" + e.message); }
+            }
+          });
+        });
+      }
+
+      function renderForm(cfg) {
+        const formEl = document.getElementById("formGrid");
+        formEl.innerHTML = `
+          <div class="field"><label>自身称呼 (selfName，联动标题)</label><input id="f_selfName" placeholder="留空则显示“心律”" value="${esc(cfg.selfName)}" /></div>
+          <div class="field"><label>对方称呼 (userName)</label><input id="f_userName" value="${esc(cfg.userName)}" /></div>
+          <div class="field wide"><label>防篡改镜像目录 (留空则跳过校验)</label><input id="f_vaultDir" placeholder="例如 /path/to/vault" value="${esc(cfg.vaultDir)}" /></div>
+        `;
+        const selfNameInput = document.getElementById("f_selfName");
+        if (selfNameInput) {
+          selfNameInput.addEventListener("input", (e) => updateTitle(e.target.value));
+        }
+        formInitialized = true;
+      }
+
+      function renderBodyPartForm(cfg) {
+        const gridEl = document.getElementById("bodyPartGrid");
+        if (!gridEl) return;
+        gridEl.innerHTML = SLOTS.map((k) => `
+          <div class="field"><label>${esc(k)} 名称</label><input id="f_lbl_${k}" maxlength="16" value="${esc(cfg.partLabels[k])}" /></div>
+          <div class="field"><label>${esc(k)} 上限(h)</label><input id="f_max_${k}" type="number" min="1" max="240" step="1" value="${esc(cfg.partMaxHours[k])}" /></div>
+        `).join("");
+        bodyFormInitialized = true;
+      }
+
+      function bindToggleRows(containerEl, defs, cfg) {
+        if (!containerEl) return;
+        containerEl.innerHTML = defs.map(([key, name, desc]) => `
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-name">${esc(name)}</div>
+              <div class="toggle-desc">${esc(desc)}</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" data-key="${esc(key)}" ${cfg[key] ? "checked" : ""} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `).join("");
+        containerEl.querySelectorAll("input[type=checkbox]").forEach((inp) => {
+          inp.addEventListener("change", async () => {
+            const key = inp.dataset.key;
+            try {
+              const out = await callTool("app_save_config", { [key]: inp.checked });
+              if (out) {
+                render(out, { preserveForm: true, preserveBodyForm: true });
+                toast("已保存开关");
+              }
+            } catch (e) {
+              toast("保存失败：" + e.message);
+            }
+          });
+        });
+      }
+
+      function render(data, opts = {}) {
+        if (!data || !data.config || !data.summary) return;
+        curConfig = data.config;
+        curData = data.summary;
+        const s = data.summary;
+
+        updateTitle(curConfig.selfName);
+        const tierCn = TIER_LABELS[s.tier] || s.tier;
+        const tierLabel = TIER_LABELS[s.tier] ? `${TIER_LABELS[s.tier]} · ${s.tier}` : s.tier;
+        document.getElementById("hdrTier").textContent = curConfig.enabled ? tierLabel : "已关闭";
+        document.getElementById("moodBanner").classList.toggle("is-disabled", !curConfig.enabled);
+        document.getElementById("moodBannerTier").textContent = curConfig.enabled ? tierCn : "心律已暂停";
+        document.getElementById("moodBannerWait").textContent = s.waitMinutes > 0 ? `距上次对话 ${s.waitMinutes} 分钟` : "刚刚在线";
+        document.getElementById("moodLine").textContent = curConfig.enabled
+          ? (s.line || "状态平稳")
+          : "心律插件当前处于关闭状态，随时可在「开关与设置」中重新开启。";
+
+        const updText = s.updatedAt ? `账本更新：${fmtTime(s.updatedAt)} (${fmtRel(s.updatedAt)})` : "实时已连接";
+        document.getElementById("updatedMeta").textContent = updText;
+        document.getElementById("waitMeta").textContent = s.waitMinutes > 0
+          ? `距上次对话 ${s.waitMinutes} 分钟 · 白线为长期基线`
+          : "刚刚在线 · 白线为长期基线";
+
+        // 11 dimensions (always visible & SFW)
+        document.getElementById("dimBars").innerHTML = Object.entries(s.dimensions || {}).map(([k, d]) => {
+          const pct = Math.round((d.value || 0) * 100);
+          const basePct = Math.round((d.baseline || 0) * 100);
+          return `<div class="bar-item">
+            <div class="bar-top"><span>${esc(d.label)}</span><span>${pct}% <span class="bar-sub">/ 基线 ${basePct}%</span></span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div><div class="base-mark" style="left:${basePct}%"></div></div>
+          </div>`;
+        }).join("");
+
+        // Colocated advanced recovery panel gated by showBodyPanel (default false)
+        const b = s.body;
+        const showBody = curConfig.showBodyPanel === true;
+        const chkShowBody = document.getElementById("chkShowBodyPanel");
+        const lblShowBody = document.getElementById("lblShowBodyPanel");
+        const bodyActionsWrap = document.getElementById("bodyActionsWrap");
+        const bodyHiddenPlaceholder = document.getElementById("bodyHiddenPlaceholder");
+        const bodyDetailsWrap = document.getElementById("bodyDetailsWrap");
+        const bodyMetricsWrap = document.getElementById("bodyMetricsWrap");
+        const badgesEl = document.getElementById("rhythmBadges");
+
+        if (chkShowBody) chkShowBody.checked = showBody;
+        if (lblShowBody) lblShowBody.textContent = showBody ? "显示中" : "隐藏";
+        if (bodyActionsWrap) bodyActionsWrap.style.display = showBody ? "flex" : "none";
+        if (bodyHiddenPlaceholder) bodyHiddenPlaceholder.style.display = showBody ? "none" : "block";
+        if (bodyDetailsWrap) bodyDetailsWrap.style.display = showBody ? "flex" : "none";
+        if (bodyMetricsWrap) bodyMetricsWrap.style.opacity = curConfig.bodyEnabled ? "1" : "0.5";
+
+        if (!showBody) {
+          document.getElementById("tabCountStatus").textContent = "11维";
+          if (badgesEl) { badgesEl.innerHTML = ""; badgesEl.style.display = "none"; }
+          document.getElementById("globalBars").innerHTML = "";
+          document.getElementById("partBars").innerHTML = "";
+          document.getElementById("marksList").innerHTML = "";
+          document.getElementById("secretsList").innerHTML = "";
+        } else {
+          const recoveringCount = Object.keys(b.recovering || {}).length;
+          const marksCount = (b.marks || []).length;
+          document.getElementById("tabCountStatus").textContent =
+            recoveringCount > 0 ? `${recoveringCount}处恢复中` : (marksCount > 0 ? `${marksCount}条留痕` : "满血");
+
+          const rhythmBadges = [];
+          if (b.reverseDomReady) rhythmBadges.push(`<span class="chip danger">主动接管就绪</span>`);
+          else if (b.urgeReady) rhythmBadges.push(`<span class="chip accent">冲动待自决</span>`);
+          if (b.soloStreak > 0) rhythmBadges.push(`<span class="chip warn">连续自解 ×${b.soloStreak}</span>`);
+          if ((b.urgeRateMultiplier || 1) > 1) rhythmBadges.push(`<span class="chip accent">流速倍率 ${b.urgeRateMultiplier}x</span>`);
+          badgesEl.innerHTML = rhythmBadges.join("");
+          badgesEl.style.display = rhythmBadges.length > 0 ? "flex" : "none";
+
+          document.getElementById("globalBars").innerHTML = [
+            ["过载 (overload)", b.overload, "warn"],
+            ["余韵 (fullness)", b.fullness, ""],
+            [`冲动 (urge${(b.urgeRateMultiplier || 1) > 1 ? ` · ${b.urgeRateMultiplier}x` : ""})`, b.urge, b.urgeReady ? "danger" : ""],
+            [`压抑 (repression${b.soloStreak > 0 ? ` · 自解×${b.soloStreak}` : ""})`, b.repression || 0, b.reverseDomReady ? "danger" : ((b.repression || 0) >= 0.35 ? "warn" : "")],
+          ].map(([label, val, cls]) => {
+            const pct = Math.round((val || 0) * 100);
+            return `<div class="bar-item"><div class="bar-top"><span>${esc(label)}</span><span>${pct}%</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div></div>`;
+          }).join("");
+
+          document.getElementById("partBars").innerHTML = Object.entries(b.parts || {}).map(([k, m]) => {
+            const cls = m.recovery >= 85 ? "ok" : m.recovery >= 45 ? "warn" : "danger";
+            return `<div class="bar-item"><div class="bar-top"><span>${esc(m.label)} (${m.sensitivity}x)</span><span>${m.recovery}%${m.remainingHours > 0 ? ` · ${m.remainingHours}h` : ""}</span></div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${m.recovery}%"></div></div></div>`;
+          }).join("");
+
+          const marks = b.marks || [];
+          document.getElementById("marksList").innerHTML = marks.length === 0
+            ? `<span class="empty">当前无活跃留痕</span>`
+            : marks.map((m) => `<span class="chip">${esc(m.label)} · ${esc(m.desc)} (${m.remainPct}%)</span>`).join("");
+
+          const secrets = b.unconfessedSecrets || [];
+          document.getElementById("secretsList").innerHTML = secrets.length === 0
+            ? `<span class="empty">无未确认记录</span>`
+            : secrets.map((x) => `<div class="toggle-row" style="padding:7px 10px;"><span style="font-size:12px;">[${esc(x.action)}] ${esc(x.text)}</span></div>`).join("");
+
+          bindToggleRows(document.getElementById("bodyToggles"), BODY_TOGGLE_DEFS, curConfig);
+          const preserveBody = opts.preserveBodyForm !== undefined ? opts.preserveBodyForm : Boolean(opts.preserveForm);
+          if (!bodyFormInitialized || (!preserveBody && !isEditingBodyForm())) {
+            renderBodyPartForm(curConfig);
+          }
+          setBodySettingsOpen(bodySettingsOpen);
+        }
+
+        // Ledger notes & wishes
+        const notes = Array.isArray(s.notes) ? [...s.notes].reverse() : [];
+        document.getElementById("tabCountLedger").textContent = String(notes.length);
+        document.getElementById("ledgerMeta").textContent = notes.length > 0
+          ? `最新 ${notes.length} 条 · 最近一笔 ${fmtTime(notes[0].at)}`
+          : "暂无心绪记录";
+        document.getElementById("notesList").innerHTML = notes.length === 0
+          ? `<span class="empty">还没有记下心情账单小纸条</span>`
+          : notes.map((n) => {
+              const tName = TIER_LABELS[n.tier] || n.tier || "";
+              return `<div class="ledger-item">
+                <div class="ledger-meta">
+                  <span>${esc(fmtTime(n.at))}</span>
+                  <span class="ledger-tags">${tName ? `<span class="mini-tag">${esc(tName)}</span>` : ""}</span>
+                </div>
+                <div class="ledger-text">${esc(n.text)}</div>
+              </div>`;
+            }).join("");
+
+        const wishes = Array.isArray(s.openWishes) ? s.openWishes : [];
+        document.getElementById("wishesMeta").textContent = `${wishes.length} 条进行中`;
+        document.getElementById("wishesList").innerHTML = wishes.length === 0
+          ? `<span class="empty">当前没有未完成心愿</span>`
+          : wishes.map((w) => `<div class="wish-item"><span>✨</span><span>${esc(w.text)}</span></div>`).join("");
+
+        // Global toggles & general form
+        bindToggleRows(document.getElementById("toggles"), TOGGLE_DEFS, curConfig);
+        if (!formInitialized || (!opts.preserveForm && !isEditingForm())) {
+          renderForm(curConfig);
+        }
+
+        if (Array.isArray(data.pins)) {
+          if (opts.forcePins || !isEditingPins()) {
+            renderPins(data.pins);
+          } else {
+            curPins = data.pins;
+            document.getElementById("tabCountPins").textContent = String(data.pins.length);
+          }
+        }
+
+        if (data.persona) {
+          if (opts.forcePersona || !isEditingPersona()) {
+            renderPersonaSummary(data.persona);
+          } else {
+            curPersona = data.persona;
+          }
+        }
+      }
+
+      async function silentRefresh(showToast) {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          const out = await callTool("app_get_dashboard", {});
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true });
+            if (showToast) toast("已刷新最新账单");
+          }
+        } catch (e) {
+          if (showToast) toast("刷新失败：" + e.message);
+        } finally {
+          refreshing = false;
+        }
+      }
+
+      function syncAutoUi() {
+        const badge = document.getElementById("hdrAuto");
+        const btn = document.getElementById("btnToggleAuto");
+        if (autoRefresh) {
+          badge.textContent = "自动刷新中";
+          badge.classList.add("live");
+          btn.textContent = "暂停自动";
+        } else {
+          badge.textContent = "自动刷新已暂停";
+          badge.classList.remove("live");
+          btn.textContent = "开启自动";
+        }
+      }
+
+      function startAutoLoop() {
+        if (refreshTimer) clearInterval(refreshTimer);
+        refreshTimer = setInterval(() => {
+          if (autoRefresh && document.visibilityState === "visible") {
+            silentRefresh(false);
+          }
+        }, AUTO_REFRESH_MS);
+      }
+
+      document.getElementById("btnRefresh").addEventListener("click", () => silentRefresh(true));
+      document.getElementById("btnToggleAuto").addEventListener("click", () => {
+        autoRefresh = !autoRefresh;
+        syncAutoUi();
+        if (autoRefresh) silentRefresh(false);
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (autoRefresh && document.visibilityState === "visible") silentRefresh(false);
+      });
+      window.addEventListener("focus", () => {
+        if (autoRefresh) silentRefresh(false);
+      });
+
+      document.getElementById("btnSaveForm").addEventListener("click", async () => {
         try {
           const out = await callTool("app_save_config", {
             selfName: document.getElementById("f_selfName").value,
             userName: document.getElementById("f_userName").value,
             vaultDir: document.getElementById("f_vaultDir").value,
-            partMaxHours, partLabels,
           });
-          if (out) { render(out); toast("参数已保存（侧栏名称需刷新 MCP 或重启）"); }
+          if (out) { render(out, { preserveForm: false, preserveBodyForm: true }); toast("参数已保存（侧栏名称需刷新 MCP 或重启）"); }
         } catch (e) { toast("保存失败：" + e.message); }
       });
-      document.getElementById("btnCare").addEventListener("click", async () => {
-        try { const out = await callTool("app_body_action", { action: "care", ratio: 0.2 }); if (out) { render(out); toast("温柔护理完成 (-20%)"); } } catch (e) { toast("操作失败：" + e.message); }
-      });
-      document.getElementById("btnConfess").addEventListener("click", async () => {
-        try { const out = await callTool("app_body_action", { action: "confess" }); if (out) { render(out); toast("已标为已确认"); } } catch (e) { toast("操作失败：" + e.message); }
+
+      document.getElementById("chkShowBodyPanel").addEventListener("change", async (ev) => {
+        const checked = Boolean(ev.target && ev.target.checked);
+        try {
+          const out = await callTool("app_save_config", { showBodyPanel: checked });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true });
+            toast(checked ? "已展开进阶恢复面板" : "已隐藏进阶恢复面板");
+          }
+        } catch (e) {
+          toast("保存失败：" + e.message);
+        }
       });
 
-      (async () => {
+      document.getElementById("btnBodySettingsToggle").addEventListener("click", () => {
+        setBodySettingsOpen(!bodySettingsOpen);
+      });
+
+      document.getElementById("btnSaveBodyForm").addEventListener("click", async () => {
+        const partMaxHours = {};
+        const partLabels = {};
+        for (const k of SLOTS) {
+          const maxInp = document.getElementById("f_max_" + k);
+          const lblInp = document.getElementById("f_lbl_" + k);
+          const n = maxInp ? Number(maxInp.value) : NaN;
+          if (Number.isFinite(n) && n >= 1) partMaxHours[k] = n;
+          if (lblInp) partLabels[k] = lblInp.value;
+        }
         try {
-          const res = await request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "mood-pulse-settings", version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline"] } });
+          const out = await callTool("app_save_config", { partMaxHours, partLabels });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: false });
+            toast("进阶参数已保存");
+          }
+        } catch (e) {
+          toast("保存失败：" + e.message);
+        }
+      });
+
+      document.getElementById("btnCare").addEventListener("click", async () => {
+        try {
+          const out = await callTool("app_body_action", { action: "care", ratio: 0.2 });
+          if (out) { render(out, { preserveForm: true, preserveBodyForm: true }); toast("温柔护理完成 (-20%)"); }
+        } catch (e) { toast("操作失败：" + e.message); }
+      });
+
+      document.getElementById("btnConfess").addEventListener("click", async () => {
+        try {
+          const out = await callTool("app_body_action", { action: "confess" });
+          if (out) { render(out, { preserveForm: true, preserveBodyForm: true }); toast("已标为已确认"); }
+        } catch (e) { toast("操作失败：" + e.message); }
+      });
+
+      document.getElementById("btnNewPin").addEventListener("click", () => {
+        if (pinEditorOpen && !pinEditingId) closePinEditor();
+        else openPinEditor(null);
+      });
+
+      document.getElementById("btnCancelPin").addEventListener("click", () => {
+        closePinEditor();
+        renderPins(curPins);
+      });
+
+      document.getElementById("btnSavePin").addEventListener("click", async () => {
+        const title = document.getElementById("pinTitle").value.trim();
+        const content = document.getElementById("pinContent").value.trim();
+        const category = document.getElementById("pinCategory").value;
+        const injectOnRehydrate = document.getElementById("pinInject").checked;
+        if (!title || !content) {
+          toast("请填写标题和内容");
+          return;
+        }
+        try {
+          const payload = {
+            action: "upsert",
+            title,
+            content,
+            category,
+            injectOnRehydrate,
+            enabled: pinEditingId ? pinEditingEnabled : true,
+          };
+          if (pinEditingId) payload.id = pinEditingId;
+          const out = await callTool("app_pin_action", payload);
+          closePinEditor();
+          if (out) {
+            render(out, { preserveForm: true, forcePins: true });
+            toast(payload.id ? `已更新 ${payload.id}` : "已新增置顶锚点");
+          }
+        } catch (e) {
+          toast("保存失败：" + e.message);
+        }
+      });
+
+      document.getElementById("personaTextarea").addEventListener("input", () => {
+        updatePersonaByteCounter();
+        resetPersonaWriteConfirm();
+      });
+
+      document.getElementById("personaMode").addEventListener("change", () => {
+        resetPersonaWriteConfirm();
+      });
+
+      document.getElementById("btnPersonaPick").addEventListener("click", () => {
+        const inp = document.getElementById("personaFileInput");
+        if (inp) inp.click();
+      });
+
+      document.getElementById("personaFileInput").addEventListener("change", (ev) => {
+        const inp = ev.target;
+        const file = inp && inp.files && inp.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = typeof reader.result === "string" ? reader.result : "";
+          const ta = document.getElementById("personaTextarea");
+          ta.value = text;
+          setPersonaEditorOpen(true);
+          updatePersonaByteCounter();
+          resetPersonaWriteConfirm();
+          const bLen = byteLenUtf8(text);
+          toast(`已载入 ${file.name}（${bLen} B），确认后点击写入`);
+        };
+        reader.onerror = () => { toast("读取文件失败"); };
+        reader.readAsText(file, "utf-8");
+        inp.value = "";
+      });
+
+      document.getElementById("btnPersonaToggle").addEventListener("click", async () => {
+        if (personaEditorOpen) {
+          setPersonaEditorOpen(false);
+          if (curPersona) renderPersonaSummary(curPersona);
+          return;
+        }
+        try {
+          const out = await callTool("app_persona_action", { action: "get" });
+          const p = out && out.persona;
+          if (p) {
+            document.getElementById("personaTextarea").value = p.content || "";
+            renderPersonaSummary(p);
+          }
+          setPersonaEditorOpen(true);
+          updatePersonaByteCounter();
+        } catch (e) {
+          toast("读取人格档案失败：" + e.message);
+        }
+      });
+
+      document.getElementById("btnPersonaClose").addEventListener("click", () => {
+        setPersonaEditorOpen(false);
+        if (curPersona) renderPersonaSummary(curPersona);
+      });
+
+      document.getElementById("btnPersonaExport").addEventListener("click", async () => {
+        try {
+          let content = "";
+          if (personaEditorOpen && document.getElementById("personaTextarea").value.trim()) {
+            content = document.getElementById("personaTextarea").value;
+          } else {
+            const out = await callTool("app_persona_action", { action: "get" });
+            content = (out && out.persona && out.persona.content) || "";
+          }
+          if (!content) {
+            toast("当前 AGENTS.md 为空，无法导出");
+            return;
+          }
+          try {
+            const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "AGENTS.md";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            toast("已触发导出 AGENTS.md");
+          } catch (_) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(content);
+              toast("已复制 AGENTS.md 到剪贴板");
+            } else {
+              toast("导出失败，请点击查看/编辑手动复制");
+            }
+          }
+        } catch (e) {
+          toast("导出失败：" + e.message);
+        }
+      });
+
+      document.getElementById("btnPersonaWrite").addEventListener("click", async () => {
+        const ta = document.getElementById("personaTextarea");
+        const content = ta.value;
+        const mode = document.getElementById("personaMode").value;
+        if (!content.trim()) {
+          toast("内容不能为空");
+          return;
+        }
+        const bytes = byteLenUtf8(content);
+        if (bytes > MAX_PERSONA_BYTES) {
+          toast(`内容超过 ${MAX_PERSONA_BYTES} B 上限（当前 ${bytes} B）`);
+          return;
+        }
+        const btn = document.getElementById("btnPersonaWrite");
+        if (!personaConfirmWrite) {
+          personaConfirmWrite = true;
+          btn.textContent = "再次点击确认写入";
+          btn.classList.add("confirming");
+          if (personaConfirmWriteTimer) clearTimeout(personaConfirmWriteTimer);
+          personaConfirmWriteTimer = setTimeout(() => resetPersonaWriteConfirm(), 4000);
+          return;
+        }
+        resetPersonaWriteConfirm();
+        try {
+          const out = await callTool("app_persona_action", { action: "import", content, mode });
+          if (out) {
+            if (out.persona && typeof out.persona.content === "string") {
+              ta.value = out.persona.content;
+              updatePersonaByteCounter();
+            }
+            if (out.dashboard) render(out.dashboard, { preserveForm: true, forcePersona: true });
+            else if (out.persona) renderPersonaSummary(out.persona);
+            toast(out.backedUp ? "已写入 AGENTS.md（旧版已自动备份）" : "已写入 AGENTS.md");
+          }
+        } catch (e) {
+          toast("写入失败：" + e.message);
+        }
+      });
+
+      document.getElementById("btnPersonaRestore").addEventListener("click", async () => {
+        const btn = document.getElementById("btnPersonaRestore");
+        if (btn.disabled) return;
+        if (!personaConfirmRestore) {
+          personaConfirmRestore = true;
+          btn.textContent = "确认恢复上一版？";
+          btn.classList.add("confirming");
+          if (personaConfirmRestoreTimer) clearTimeout(personaConfirmRestoreTimer);
+          personaConfirmRestoreTimer = setTimeout(() => resetPersonaRestoreConfirm(), 3500);
+          return;
+        }
+        resetPersonaRestoreConfirm();
+        try {
+          const out = await callTool("app_persona_action", { action: "restore_backup" });
+          if (out) {
+            if (personaEditorOpen && out.persona && typeof out.persona.content === "string") {
+              document.getElementById("personaTextarea").value = out.persona.content;
+              updatePersonaByteCounter();
+            }
+            if (out.dashboard) render(out.dashboard, { preserveForm: true, forcePersona: true });
+            else if (out.persona) renderPersonaSummary(out.persona);
+            toast("已恢复上一版 AGENTS.md");
+          }
+        } catch (e) {
+          toast("恢复失败：" + e.message);
+        }
+      });
+
+      async function init() {
+        syncAutoUi();
+        startAutoLoop();
+        try {
+          const res = await request("ui/initialize", {
+            protocolVersion: "2026-01-26",
+            appInfo: { name: "mood-pulse-settings", version: "1.2.0" },
+            appCapabilities: { availableDisplayModes: ["inline"] },
+          });
           if (res && res.hostContext) applyTheme(res.hostContext);
           notify("ui/notifications/initialized", {});
           const data = await callTool("app_get_dashboard", {});
-          if (data) render(data);
+          if (data) render(data, { preserveForm: false, preserveBodyForm: false });
         } catch (_) {}
-      })();
+      }
+
+      init();
     })();
   </script>
 </body>

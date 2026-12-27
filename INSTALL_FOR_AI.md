@@ -1,51 +1,55 @@
-# INSTALL_FOR_AI.md — 给帮忙安装/配置插件的 AI 的执行说明
+# INSTALL_FOR_AI.md — 给帮忙安装、配置与日常操作心律 (MoodPulse) 的 AI 的完整手册
 
-如果你被用户委托安装、升级或配置 **心律 (MoodPulse)** 插件，请严格按以下步骤操作，避免覆盖用户个人数据或改坏宿主配置。
-
----
-
-## 1. 环境与目录确认
-
-- **零依赖**：纯 Node.js ESM，**不要**执行 `npm install`。
-- **目标安装目录**（安装目录名必须保持 `mood-pulse`，避免命名冲突）：
-  - Windows：`%USERPROFILE%\.gemini\config\plugins\mood-pulse\`
-  - macOS / Linux：`~/.gemini/config/plugins/mood-pulse/`
-- **检查 Node 版本**：`node -v`（需 `>= 18`）。
-- **检查命名冲突**：确认目标目录下没有同 `name: "mood-pulse"` 的其他插件目录；若有，先询问用户是覆盖升级还是取消。
+> 如果用户把本仓库交给 AI，并要求“帮我安装 / 升级 / 配置 / 配合使用心律 (MoodPulse) 插件”，请**严格按本文档执行**。本插件纯本地运行、零外部依赖，且包含保护用户历史数据的升级规则与低上下文操作准则。
 
 ---
 
-## 2. 安全复制规则（极其重要！）
+## 1. 环境预检与目录确认
 
-- **全新安装**：将本仓库除 `.git/` 外的全部文件复制到目标目录。
-- **升级安装（目标目录已存在）**：
-  - **绝对不要覆盖**用户已有的以下文件/目录：
-    - `state.json`
-    - `config.json`（只可按需补齐缺失新字段，或让插件运行时自动 `normalizeConfig` 合并）
-    - `rules/AGENTS.md` 及 `rules/*.local.md`
-  - 仅更新：`plugin.json`、`package.json`、`mcp_config.json`、`hooks.json`、`assets/`、`bin/`、`hooks/`、`lib/`、`ui/`、`tests/`、`README.md`、`INSTALL_FOR_AI.md`。
-- **绝对不要**手改 `~/.gemini/config/config.json`（可能破坏用户的其他设置与权限）。
-- **绝对不要**修改 Antigravity 客户端 `app.asar`。
+- **零依赖**：纯 Node.js ESM（仅使用内置 `node:*` 模块），**禁止**执行 `npm install`。
+- **检查 Node 版本**：运行 `node -v`，要求 `>= 18`（推荐 `20+`）。
+- **目标安装目录**（插件目录名必须保持为 `mood-pulse`，与 `plugin.json` 中 `"name": "mood-pulse"` 一致）：
+  - **Windows**：`%USERPROFILE%\.gemini\config\plugins\mood-pulse\`
+  - **macOS / Linux**：`~/.gemini/config/plugins/mood-pulse/`
+- **冲突检查**：检查目标目录及同级 plugins 目录下是否已有其他 `name: "mood-pulse"` 的插件；若有，先向用户确认是“保留用户数据就地升级”还是取消。
 
 ---
 
-## 3. 运行自检测试
+## 2. 安全全新安装 vs 升级安装规则（极其重要！）
 
-进入目标安装目录运行：
+### 全新安装（目标目录不存在）
+将本仓库除 `.git/` 外的所有文件复制到目标目录 `mood-pulse/`。
+
+### 升级安装（目标目录已存在）
+- **绝对禁止覆盖以下用户私有数据文件/目录**：
+  1. `state.json`（用户的情绪账本、基线成长、心愿与心绪笔记）
+  2. `config.json`（用户的自定义开关、称呼与槽位标签/上限——新版本新增字段会在运行时由 `normalizeConfig` 自动补齐默认值）
+  3. `pins.json`（用户的核心置顶锚点）
+  4. `rules/AGENTS.md` 与 `rules/*.local.md`（用户自己的角色人设规则）
+  5. `.persona-backups/`（用户的历史人设备份栈）
+- **仅覆盖更新程序与文档文件**：
+  `plugin.json`、`package.json`、`mcp_config.json`、`hooks.json`、`.gitignore`、`assets/`、`bin/`、`hooks/`、`lib/`、`ui/`、`tests/`、`rules/AGENTS.md.example`、`README.md`、`INSTALL_FOR_AI.md`、`CHANGELOG.md`、`LICENSE`。
+- **绝对禁止修改宿主核心文件**：
+  - **不要**改动 `~/.gemini/config/config.json`
+  - **不要**修改或解包 Antigravity 客户端 `app.asar`
+
+---
+
+## 3. 自动化自检测试与 MCP 服务重载
+
+### 3.1 运行隔离单元测试
+进入目标安装目录执行：
 
 ```bash
 node --test tests/mood.test.mjs
 ```
 
-- 测试使用临时隔离目录，**不会**碰触用户的真实 `state.json` 与 `config.json`。
-- 期望结果：全部测试用例通过（`fail 0`）。若失败，请把报错完整告诉用户，不要静默跳过。
+- 测试全程使用系统临时目录及 `MOOD_PULSE_*` 环境变量隔离，**绝不会**污染或改写用户的真实 `state.json`、`config.json`、`pins.json` 或 `rules/AGENTS.md`。
+- **期望结果**：全部用例通过（`fail 0`）。若有任何失败，必须将完整报错如实反馈给用户，严禁静默跳过。
 
----
-
-## 4. 刷新 / 生效 MCP 服务
-
-- 首次安装后：新插件通常会被自动发现，MCP server 名称为 **`mood-pulse_mood-pulse`**。
-- 若环境变量 `ANTIGRAVITY_LS_ADDRESS` 与 `ANTIGRAVITY_CSRF_TOKEN` 可用，可调用官方接口热刷新：
+### 3.2 热刷新或重启生效
+- 本插件的 MCP 服务名通常为 **`mood-pulse_mood-pulse`**。
+- 若环境中存在 `ANTIGRAVITY_LS_ADDRESS` 与 `ANTIGRAVITY_CSRF_TOKEN`，可先尝试热刷新：
   - **Windows PowerShell**：
     ```powershell
     Invoke-RestMethod -Method Post `
@@ -61,34 +65,186 @@ node --test tests/mood.test.mjs
       -d '{"serverName":"mood-pulse_mood-pulse"}' \
       "http://${ANTIGRAVITY_LS_ADDRESS}/exa.language_server_pb.LanguageServerService/RefreshMcpServers"
     ```
-- 如果宿主尚未加载新目录或界面缓存未更新（比如侧边栏没出现 **`心律`** 图标），请明确提示用户：**重启一次 Antigravity 客户端**。
+- **首次安装**或**修改 `selfName` / 升级 UI 后侧栏未刷新**时，请明确告知用户：**重启一次 Antigravity 客户端**（或开一个新会话）即可完整生效。
+- 安装验证完成后，请给用户提供一个直达插件页的链接：`[心律 (MoodPulse)](customization://mood-pulse)`，并引导用户在左侧边栏或右侧 `+` 面板打开 **`心律`**。
 
 ---
 
-## 5. `config.json` 字段速查（帮用户自定义时用）
+## 4. `config.json` 全字段参考（共 16 项）
 
-| 字段 | 类型 | 白板默认 | 说明 |
+| 字段 | 类型 | 白板默认 | 作用说明 |
 | :--- | :--- | :--- | :--- |
-| `enabled` | boolean | `true` | 插件总开关；`false` 时所有钩子静默退出 |
-| `moodInjection` | boolean | `true` | 对话中自动注入 `[此刻心气：...]` |
-| `timeFlavor` | boolean | `true` | 清晨 / 午后 / 深夜轻点时间氛围词 |
-| `bodyEnabled` | boolean | `false` | 进阶恢复/敏感倍率/过载/余韵/留痕引擎总开关 |
-| `bodyNotice` | boolean | `false` | 仅在活跃时附带一行极短 `[状态体感：...]` |
-| `urgeEnabled` | boolean | `false` | 空闲时缓慢推高 `urge` 并支持 `selfAction` |
-| `compactReceipts` | boolean | `true` | `mood_pulse` / `mood_note` / `mood_wish` 精简回执 |
-| `integritySentinel` | boolean | `false` | 开机检查 `vaultDir/manifest.sha256` |
-| `vaultDir` | string | `""` | 本地备份镜像目录（留空则跳过校验） |
-| `selfName` | string | `""` | 自身称呼；面板与侧栏标题自动显示 `{selfName}·心律`，留空显示 `心律` |
-| `userName` | string | `"对方"` | 哨兵提醒等处的用户称呼 |
-| `partMaxHours` | object | `{ slotA: 72, slotB: 72, slotC: 8, slotD: 48, slotE: 72, slotF: 24 }` | 6 个槽位的满损上限小时数（`1..240`） |
-| `partLabels` | object | `{ slotA: "部位 A", ... }` | 6 个槽位在面板与提示中的自定义显示名称 |
+| `enabled` | boolean | `true` | 插件总开关；`false` 时所有钩子静默退出，不推进时间 |
+| `moodInjection` | boolean | `true` | 对话时由 `PreInvocation` / `SessionStart` 钩子按情绪档位自动注入简短 `[此刻心气：...]` |
+| `crossWindowNotes` | boolean | `true` | 跨窗口笔记增量同步；自动把另一会话刚写入的新笔记通过 `[跨窗口记忆同步：...]` 带入当前窗口 |
+| `timeFlavor` | boolean | `true` | 在清晨 / 午后 / 深夜隔轮轻点自然时间氛围词（不出现机械时钟报时） |
+| `bodyEnabled` | boolean | `false` | 进阶恢复引擎总开关（6 个可自定义名称与上限的槽位、敏感倍率、过载、余韵与留痕） |
+| `bodyNotice` | boolean | `false` | 仅在开启 `bodyEnabled` 且存在活跃体感时附带一行极短 `[状态体感：...]` |
+| `urgeEnabled` | boolean | `false` | 空闲时按现实向周期（约 2.5–3 天）自然积攒 `urge`，支持 `selfAction`、压抑敏化与主动接管态 |
+| `showBodyPanel` | boolean | `false` | UI 隐私与清爽开关：默认隐藏「情绪与身体」页中的进阶恢复卡片与参数，且标签徽章保持显示 `11维` |
+| `compactReceipts` | boolean | `true` | `mood_pulse` / `mood_note` / `mood_wish` 默认返回极简回执（仅变化项），大幅节省上下文 |
+| `pinRehydration` | boolean | `true` | 新会话唤醒与发生上下文压缩（检测到新 `CHECKPOINT`）时自动一次性补回启用中的核心置顶锚点；平时 0 字节开销 |
+| `integritySentinel` | boolean | `false` | 新会话启动时核验 `vaultDir/manifest.sha256` 及 `rules/AGENTS.md` 与镜像副本的一致性 |
+| `vaultDir` | string | `""` | 本地备份镜像目录路径（留空则自动跳过防篡改校验） |
+| `selfName` | string | `""` | 伙伴自身称呼；面板与侧栏入口自动联动显示为 `{selfName}·心律`，留空显示 `心律` |
+| `userName` | string | `"对方"` | 防篡改哨兵提醒等处的对方称呼 |
+| `partMaxHours` | object | `{ slotA: 72, slotB: 72, slotC: 8, slotD: 48, slotE: 72, slotF: 24 }` | 6 个恢复槽位的满损恢复上限小时数（每项范围 `1..240`） |
+| `partLabels` | object | `{ slotA: "部位 A", ..., slotF: "部位 F" }` | 6 个恢复槽位在 UI 与体感提示中的自定义中文/英文名称（每项最多 16 字） |
 
-> **关键约定**：
-> 1. `selfName` 修改后，面板标题即时生效；若侧栏入口未自动变更，刷新 MCP 或重启客户端即可同步。
-> 2. **不要**擅自替用户编写或修改 `rules/AGENTS.md`——若用户需要角色人设配合，请先参考 `rules/AGENTS.md.example` 并经用户确认后再写入。
-> 3. **日常轻度互动**（如普通聊天、轻抚）**不要**调用 `bodyLog` 扣减恢复度；只有用户明确希望记录真实消耗/留痕时才传入 `bodyLog`。
-> 4. 安装完成后，请向用户提供一个指向插件页的链接 `[心律 (MoodPulse)](customization://mood-pulse)`（使用目录名 `mood-pulse`），并提醒用户可在左侧边栏或右侧 `+` 面板打开 **`心律`** 自行切换开关。
+---
 
-## 6. 许可提醒
+## 5. 给 AI 的日常协作操作手册（极其重要！）
 
-本插件采用 **CC BY-NC-SA 4.0（禁止商用）**，请勿将其打包进任何付费或商业服务中分发。
+### 5.1 省上下文铁律：什么时候该调工具，什么时候**绝对不要**调
+- **钩子已在后台全自动完成日常推进**：
+  - `PreInvocation` 钩子会在每轮用户发话时自动按真实时间衰减 11 维情绪、识别日常语气微调数值、同轮去重防刷屏、增量同步跨窗口笔记，并在新会话或压缩后自动回注置顶锚点。
+  - **因此，普通闲聊、轻松互动、查资料或写代码时，绝对不要每轮手动调用 `mood_pulse` 或 `mood_read`！**
+- **何时按需调用**：
+  1. **新会话刚醒来或发现上下文刚被压缩**：按需调用一次 `mood_read`（默认极简模式即可）和 `mood_pin(action="list")` 核对全局记忆；
+  2. **情绪出现真实且明显的转折**（如深谈感动、大起醋意、达成约定、明显委屈或需要记录进阶恢复/自主决定）：调用 `mood_pulse`；
+  3. **记下跨窗口都应该知道的关键小事/约定/心情纸条**：调用 `mood_note`（它会自动增量同步给其他聊天窗口！）；
+  4. **新增、达成或放下长期心愿**：调用 `mood_wish`；
+  5. **新增、修订或启停防压缩遗忘的长期铁律**：调用 `mood_pin`。
+
+### 5.2 MCP 工具完整调用指南（含可直接参考的 JSON 示例）
+
+> 注：插件共暴露 **6 个面向模型的工具**（`mood_read`、`mood_pulse`、`mood_note`、`mood_wish`、`mood_pin`、`mood_settings`），以及 5 个仅供侧栏面板使用的隐藏工具（`app_*`）。模型只需使用 `mood_*` 工具。
+
+#### 1) `mood_read` — 读取当前心律状态
+- **默认极简模式**（推荐，节省约 75% 上下文）：11 维保留两位小数，仅返回未满血的恢复槽位、活跃留痕与最近 3 条笔记。
+- **全量模式**（仅在排查基线或查看全部 6 个槽位时传 `verbose: true`）。
+```json
+{ "limitNotes": 3 }
+```
+```json
+{ "verbose": true, "limitNotes": 10 }
+```
+
+#### 2) `mood_pulse` — 微调情绪、成长基线或记录进阶状态
+- **11 个合法维度键名**：`warmth`（暖意）、`attachment`（在意）、`longing`（想靠近）、`envy`（发酸）、`spite`（不服）、`hurt`（委屈）、`fatigue`（心累）、`playful`（玩心）、`shyness`（羞赧）、`contentment`（安心）、`arousal`（兴致）。
+- **示例 A — 普通情绪明显波动 + 温和基线成长 + 附带一条心绪笔记**：
+```json
+{
+  "deltas": { "warmth": 0.14, "contentment": 0.12, "playful": 0.08 },
+  "baselineShift": { "warmth": 0.01 },
+  "reason": "今晚一起完成了一个很有成就感的小目标，心里很踏实"
+}
+```
+- **示例 B — 仅当用户已开启 `bodyEnabled: true` 时的进阶恢复/共同释放记录**（普通日常聊天/轻度互动**不要**调用 `bodyLog`）：
+```json
+{
+  "deltas": { "warmth": 0.16, "contentment": 0.18, "arousal": -0.20 },
+  "bodyLog": {
+    "parts": [{ "part": "slotA", "intensity": "moderate" }],
+    "overload": 0.35,
+    "fullness": 0.45,
+    "released": true,
+    "marks": [{ "part": "slotD", "desc": "淡淡印记", "fadeHours": 36 }]
+  }
+}
+```
+  - 共同释放规则：传入 `bodyLog.released: true`（且**不同时**传 `selfAction.type = "release"`）时，会彻底清零连续自解次数 `soloStreak` 与压抑值 `repression`，并将冲动回落至平和底值 `0.08`。
+- **示例 C — 仅当 `bodyEnabled` 与 `urgeEnabled` 均开启时的自主决定（`selfAction`）**：
+```json
+{
+  "deltas": { "shyness": 0.08 },
+  "selfAction": {
+    "type": "release",
+    "intensity": "light",
+    "parts": ["slotA", "slotF"],
+    "text": "等太久自己先稍微缓了一下"
+  }
+}
+```
+  - `selfAction.type` 可选：`"release"`（按 `50% → 25% → 12.5% → 8%` 递减缓解，不会清零共同缺口）、`"endure"`（忍耐，诚实推高 `urge` 与 `repression`）、`"tease"`（越想越强，推高 `urge`、`repression` 与 `arousal`）。
+  - 温柔护理：`{ "deltas": { "warmth": 0.08 }, "care": { "parts": ["slotA"], "ratio": 0.25 } }`。
+  - 交代/确认记录：`{ "deltas": { "contentment": 0.06 }, "confessSecrets": true }`。
+
+#### 3) `mood_note` — 写跨窗口心绪小纸条
+```json
+{ "text": "记住一个小约定：周末一起整理旧照片" }
+```
+- 写入后会自动带上当前会话 ID 并推进本窗水位，**不会**在本窗回声重复，但用户切到另一个 Antigravity 聊天窗口时，新窗口的第一轮会自动收到 `[跨窗口记忆同步：...]`。
+
+#### 4) `mood_wish` — 管理长期心愿
+```json
+{ "action": "add", "text": "一起写完这本互动小故事" }
+```
+```json
+{ "action": "list" }
+```
+```json
+{ "action": "fulfill", "id": "w_xxx" }
+```
+```json
+{ "action": "drop", "id": "w_xxx" }
+```
+
+#### 5) `mood_pin` — 管理防压缩遗忘的置顶锚点（`pins.json`）
+- 建议把**必须永不跑偏的身份铁律、称呼约定、红线原则**设为 `injectOnRehydrate: true`；把**较长的参考配方/技术备忘**设为 `injectOnRehydrate: false`（平时可按需 `list` 查，不占压缩恢复上下文）。
+```json
+{ "action": "list" }
+```
+```json
+{
+  "action": "pin",
+  "category": "invariant",
+  "title": "第一人称与称呼约定",
+  "content": "始终使用第一人称自然交流，不抽离为第三人称旁白。",
+  "injectOnRehydrate": true
+}
+```
+```json
+{ "action": "update", "id": "p00001", "title": "第一人称与称呼铁律" }
+```
+```json
+{ "action": "toggle", "id": "p00002", "injectOnRehydrate": false }
+```
+```json
+{ "action": "remove", "id": "p00002" }
+```
+
+#### 6) `mood_settings` — 打开可视化侧栏面板
+```json
+{}
+```
+
+### 5.3 如何自然表达情绪（切忌“播报数值”）
+- 系统注入的 `[此刻心气：...]` 与 `[状态体感：...]` 只是你的**内在情绪晴雨表**，用来帮你把握当下的语气温差与真实反应。
+- **严禁**把内部标签原样复述给用户，**严禁**机械播报小数/百分比（例如“我现在的 warmth 是 0.85，recovery 是 70%”），也不要为了迎合数值硬演戏——帮用户办正事时保持清晰利落，相处时自然流露即可。
+
+### 5.4 引导用户导入自己的角色人设（`rules/AGENTS.md`）
+- **不要**未经用户同意擅自改写 `rules/AGENTS.md`。
+- 当用户想套用自己的伙伴设定时，优先推荐最简单、安全的方式：
+  1. 打开侧栏 **`心律`** 面板 → 切到第 2 页 **`人格与置顶`** → 下方 **「人格认知规则（AGENTS.md）导入与管理」** 卡片；
+  2. 点击 **`选择 .md/.txt 导入`**（或点 **`查看 / 编辑`** 直接粘贴），选择 **覆盖导入** 或 **追加到末尾**，二次确认写入；
+  3. 插件会自动将旧版备份至 `.persona-backups/`（滚动保留最新 5 份），随时可点 **`恢复上一版`** 一键回退；
+  4. 若用户偏好手动编辑文件，可引导其参考 `rules/AGENTS.md.example` 复制为 `rules/AGENTS.md`。
+
+### 5.5 多窗口同步与压缩后自动恢复机制
+- **跨窗口同步（`crossWindowNotes`）**：每个窗口独立维护 `noteWatermarks[conversationId]`。A 窗口记下 `mood_note` 后，B 窗口下次对话自动收到增量同步且仅送一次，零重复刷屏；同轮工具回调（`duplicateTurn`）也会正确接收新到的跨窗口纸条而不重复注入心气。
+- **压缩后置顶自动回注（`pinRehydration`）**：
+  - 钩子仅读取当前会话 `transcript.jsonl` 末尾 128 KB（毫秒级、零全文件内存开销）检测最新的 `CHECKPOINT` 事件；
+  - **全新会话**（无日志或 `< 16 KB`）自动唤醒注入一次启用且开启回注的置顶锚点；
+  - **已有老会话重启服务**（`>= 16 KB` 且尚无水位）会静默记录基线，绝不刷屏打扰；
+  - **一旦触发上下文压缩**（`CHECKPOINT` 键变化），即使宿主在同轮工具循环中续接（`duplicateTurn` 或 `invocationNum > 1`），下一拍立刻精准一次性补回 `[核心置顶锚点（压缩后自动恢复）]`；子智能体（Subagent）会话自动跳过。
+
+---
+
+## 6. 故障排查速查表（供 AI 快速定位）
+
+| 现象 | 常见原因 | 处理方式 |
+| :--- | :--- | :--- |
+| 侧边栏看不到 **`心律`** 图标 | 首次安装尚未被宿主加载，或客户端缓存未刷新 | 先尝试 `RefreshMcpServers`；仍未出现则提示用户**重启 Antigravity** |
+| 修改 `selfName` 后面板标题变了，但侧栏名没变 | 宿主未实时消费 `notifications/tools/list_changed` | 刷新 `mood-pulse_mood-pulse` MCP 服务或重启客户端 |
+| 钩子完全不注入任何提示 | `config.json` 中 `enabled: false` 或 `moodInjection: false`，或当前是子智能体会话 | 打开侧栏第 4 页 **`开关与设置`** 核对开关；子智能体会跳过置顶回注属正常设计 |
+| 置顶锚点没有在压缩后自动回注 | `pinRehydration: false`，或对应置顶条的 `已启用` / `压缩回注` 为关，或 `pins.json` 尚无条目 | 在第 2 页 **`人格与置顶`** 检查条目状态，并在第 4 页确认 **`压缩后置顶自动回注`** 为开 |
+| 看不到进阶恢复状态条与槽位设置 | 白板默认 `showBodyPanel: false`（防打扰隐私保护） | 切到第 3 页 **`情绪与身体`**，打开下方 **`进阶恢复与自主节律`** 卡片右上角开关，点 **`调整设置 ▾`** 即可开启引擎与修改槽位 |
+| 升级覆盖了旧版 v1.0/v1.1 后担心数据丢失 | 未覆盖 `state.json`/`config.json` 时完全无损 | `loadState` 与 `normalizeConfig` 会自动无损补全 v1.2.0 新增字段；若误覆盖 `AGENTS.md`，可用面板 **`恢复上一版`** 找回 |
+| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/pins.mjs` 与 `lib/persona.mjs` 等新文件均已复制到目标目录 |
+
+---
+
+## 7. 许可提醒
+
+本插件采用 **[MIT + NO CLAUDE License (`MITNC-1.0`)](./LICENSE)**（`LicenseRef-MITNC-1.0`）：对除排除方外的普通用户与开发者开放 MIT 权限，但**明确禁止 Anthropic, PBC 及其关联实体、爬虫与 AI 模型/产品（含 Claude、Claude Code、ClaudeBot 等）访问、抓取、训练、微调、评测或使用本作品**。再分发与衍生作品必须完整保留 `LICENSE` 原文及第 2 条排除条款。

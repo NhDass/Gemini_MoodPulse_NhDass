@@ -2,7 +2,11 @@ state.json
 state.json.tmp.*
 config.json.tmp.*
 config.local.json
+pins.json
+pins.json.tmp.*
+.persona-backups/
 rules/AGENTS.md
+rules/AGENTS.md.tmp.*
 rules/*.local.md
 *.log
 node_modules/

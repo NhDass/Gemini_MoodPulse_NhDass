@@ -9,12 +9,14 @@ try {
     process.exit(0)
   }
   const input = readStdinJson()
+  const now = Date.now()
   const statePath = resolveStatePath()
-  const current = loadState(statePath, Date.now())
+  const current = loadState(statePath, now, config)
   const next = processToolEvent(current, {
     toolName: input?.toolCall?.name || '',
     error: input?.error || '',
-    now: Date.now(),
+    now,
+    config,
   })
   saveState(next, statePath)
   writeStdoutJson({})

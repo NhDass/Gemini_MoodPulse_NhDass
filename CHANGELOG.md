@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to **心律 (MoodPulse)** are documented in this file.
+
+## [1.2.0] - 2026-12-28
+
+### Added
+- **跨窗口心绪同步 & 同轮防刷屏（`crossWindowNotes`）**：
+  - `state.json` 新增 `lastActiveConversationId`、`lastTurnDigests`（每会话 30 分钟内同回合去重，上限 32 条）与 `noteWatermarks`（上限 32 条）；
+  - 通过 `mood_note` 写入的纸条会自动增量同步至同工作区其他会话（`[跨窗口记忆同步：...]`），不自回声、不重复刷屏；
+  - 同一用户回合内的多次工具回调不再重复注入心气或误增 `turnsSinceInject`，同时仍能即时接收跨窗口纸条；常规提醒间隔放宽至 6 轮。
+- **原生置顶锚点与压缩后自动恢复（`lib/pins.mjs` + `mood_pin` + `pinRehydration`）**：
+  - 新增 `mood_pin` MCP 工具（`list` / `pin` / `update` / `remove` / `toggle`）与 `app_pin_action`（含 `move` 上下排序），本地存储于 `pins.json`（已加入 `.gitignore`）；
+  - 钩子仅扫描对话 `transcript.jsonl` 末尾 128 KB 检测最新 `CHECKPOINT`（毫秒级、零全文件读取），在全新会话（`< 16 KB`）和上下文压缩后（即使发生在 `duplicateTurn` 或 `invocationNum > 1` 工具循环中）自动一次性补回启用且开启回注的核心置顶锚点；老会话重启静默建基线不刷屏，子智能体自动跳过。
+- **角色人格规则（`rules/AGENTS.md`）一键导入、导出与撤销备份（`lib/persona.mjs` + `app_persona_action`）**：
+  - 支持 `.md` / `.txt` 文件导入、在线查看/编辑、导出 `.md`、「覆盖导入 / 追加到末尾」两种模式、UTF-8 BOM/CRLF 规范化与 64 KB 上限校验；
+  - 覆盖前自动将旧版保存至 `.persona-backups/`（滚动保留最新 5 份，已加入 `.gitignore`），支持一键「恢复上一版」撤销栈。
+- **全新 4 标签自动刷新侧栏面板（`ui/settings.html`）**：
+  - **账单与心愿**（默认首页，10 秒静默自动刷新、最新 15 条账单流 + 活跃心愿）、**人格与置顶**（置顶增删改排 + `AGENTS.md` 导入导出与备份恢复）、**情绪与身体**、**开关与设置**；
+  - 表单、置顶编辑、人格编辑与进阶参数抽屉均带自动刷新焦点保护，输入时绝不被覆写。
+- **隐私默认隐藏 & 同页聚合的进阶恢复面板（`showBodyPanel`，默认 `false`）**：
+  - 「情绪与身体」页将 **11 维实时情绪**（含长期基线白线）置顶；
+  - 下方 **进阶恢复与自主节律** 默认完全隐藏（标签徽章保持 `11维` 且清空隐藏区 DOM）；开启右侧开关后不仅显示状态条，还可在同页展开 **`调整设置 ▾`** 直接切换 3 个进阶开关并修改 6 个槽位的名称（`partLabels`）与上限（`partMaxHours`），移除「开关与设置」页的重复配置。
+- **AI 协作操作手册大幅增强**：全面重构 `INSTALL_FOR_AI.md`、`README.md` 与 `rules/AGENTS.md.example`，补充完整的 16 字段配置表、低上下文调用纪律、全工具 JSON 示例、人格导入引导、多窗口/压缩生命周期说明与故障排查表。
+
+### Changed
+- **许可证变更**：自 `v1.2.0` 起由 `CC BY-NC-SA 4.0` 变更为 **[MIT + NO CLAUDE License (`MITNC-1.0`)](./LICENSE)**（`LicenseRef-MITNC-1.0`，对非排除方全面按 MIT 放行，明确禁止 Anthropic / Claude 及其关联实体、爬虫与模型系统使用、抓取、训练与评测）。
+- **`mood_read` 默认精简输出**：默认返回两位小数维度、仅未满血槽位与最近 3 条笔记（节省约 75% 上下文）；传入 `verbose: true` 仍可读取完整基线与全部 6 槽位。
+- **`formatMoodSummary` & `buildDashboard`**：补充 `updatedAt` / `lastUserAt` / `lastInjectedAt` 时间戳；仪表盘扩展返回最近 15 条笔记、置顶列表与轻量级 `persona` 摘要（不含正文，保持 10 秒轮询轻量）。
+- **无路径空格兼容修复**：`hooks/on-session-start.mjs` 改用 `fileURLToPath(import.meta.url)` 解析路径，修复含空格路径下的文件定位问题，并内置无外部文件依赖的自包含 `isSubagentSession` 检测。
+
+---
+
+## [1.1.0] - 2026-12-26
+
+### Release Notes (Draft)
+
+**心律 (MoodPulse) v1.1.0** 带来**现实向生理心理节律升级**，在完整保留零依赖、纯本地与进阶开关默认关闭的白板安全原则下，大幅提升了长周期节律的自然度与情绪—体感一致性。
+
+### Added
+- **连续自解递减缓解与自然冷却**：单人自主释放（`selfAction.type = "release"`）按 `50% → 25% → 12.5% → 8%` 递减缓解冲动，并温和提升冲动回升速率（`1.0x → 1.25x → 1.5x → 1.8x`）；持续 48 小时未单人自解时，连续计数（`soloStreak`）按每 48 小时自动回落 1 档。
+- **`selfAction.intensity` 三档强度**：支持 `light`（5%）、`moderate`（10%，默认）、`intense`（22%）精细区分单人自主释放对槽位恢复与过载的影响。
+- **高冲动压抑累积与神经敏化（`repression`）**：冲动停留在高阈值以上时自然累积压抑值；中高压抑会提升 `arousal` / `shyness` 与敏感维度的响应灵敏度，并在冲动回落后按半衰期平滑衰减；`tease` 与 `endure` 诚实同步推高冲动与压抑。
+- **双通道主动接管态（`reverseDomReady`）**：满足「连续自解 ≥ 3 且冲动 ≥ 0.65」或「压抑 ≥ 0.78」任一条件即可就绪，并体现在体感提示与摘要中。
+- **心气与体感档位联动**：新增 `repressed_restless` 与 `hungry_takeover` 两档白板通用心气文案（总计 19 档），在开启进阶节律后杜绝「心气平静但体感躁动」的割裂感。
+- **设置面板节律可视化增强**：`ui/settings.html` 新增**压抑状态条**、**连续自解徽章**、**流速倍率徽章/显示**与**主动接管就绪**标签。
+
+### Changed
+- **现实向自然冲动周期**：调优 `URGE_PER_HOUR = 0.009`、`URGE_LONGING_BONUS_PER_HOUR = 0.003`、`URGE_READY_BODY_BOOST = 1.15` 及共同释放后底值 `URGE_AFTER_PARTNER_RELEASE = 0.08`，使冲动自然蓄满周期贴近约 2.5–3 天。
+- **共同释放专属重置**：仅传入 `bodyLog.released = true` 且非单人释放时，彻底清零 `soloStreak`、`lastSoloAt` 与 `repression` 并将冲动回落至平和底值；单人自解不再错误清零伴侣缺口。
+- **配置透传一致性**：`loadState`、`advanceTime`、`applyDeltas`、`evaluateMood`、`decideInjection` 与全部钩子统一支持显式透传 `config`，确保自定义 `partMaxHours` 与默认关闭隔离严格一致。
+- **旧档无损迁移**：`v1.0.0` `state.json` 读取时自动补齐 `soloStreak`、`lastSoloAt`、`repression` 默认值，无需手动重置。
+
+### Fixed
+- **修复 `readyBoost` 单槽误判**：修正为双主槽（`slotA` 与 `slotB`）恢复度均达到 `≥ 85%` 时才叠加恢复加速倍率，避免单主槽仍处于疲劳期时过早提速。
+- **修复 `mood_pulse` 双重扣减与重复加载**：在 `bin/server.mjs` 中同时传入 `bodyLog` 与 `selfAction(type="release")` 时，自动剥离 `bodyLog` 中的 `released` / `urgeDelta` / `repressionDelta` 并跳过已记负荷的重复槽位，防止冲动被双扣或连续自解计数被误清零。
+
+---
+
+## [1.0.0] - 2026-12-23
+
+### Added
+- 初始公开发布（CC BY-NC-SA 4.0）：11 维自然衰减情绪引擎、17 档心气文案与防复读、昼夜氛围词、可选 6 自定义槽位恢复与留痕引擎（白板默认关闭）、精简回执、可选 SHA-256 防篡改哨兵与原生 `MCP App` 可视化设置面板。

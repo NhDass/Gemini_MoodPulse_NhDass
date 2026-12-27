@@ -25,11 +25,26 @@ import {
   formatBodyNotice,
   getEffectiveBaseline,
   loadState,
+  markNotesSeen,
   resolveStatePath,
   resolveWish,
   saveState,
   summarizeBody,
 } from '../lib/mood.mjs'
+import {
+  VALID_PIN_CATEGORIES,
+  listPins,
+  movePin,
+  removePin,
+  togglePin,
+  upsertPin,
+} from '../lib/pins.mjs'
+import {
+  getPersonaSummary,
+  importPersona,
+  readPersona,
+  restoreLatestPersonaBackup,
+} from '../lib/persona.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
 const APP_URI = 'ui://mood-pulse/settings.html'
@@ -46,11 +61,12 @@ export const TOOLS = [
   {
     name: 'mood_read',
     description:
-      'Read current mood state after natural half-life decay across 11 dimensions, optional recovery/urge state, active wishes, and recent notes.',
+      'Read current mood state (compact by default to save context; pass verbose=true for full baselines and all 6 recovery slots).',
     inputSchema: {
       type: 'object',
       properties: {
-        limitNotes: { type: 'integer', description: 'Max recent mood notes to include (default 5, max 30).' },
+        limitNotes: { type: 'integer', description: 'Max recent mood notes to include (default 3, max 30).' },
+        verbose: { type: 'boolean', description: 'Return full baselines and all 6 recovery slots (default false).' },
       },
     },
   },
@@ -74,11 +90,11 @@ export const TOOLS = [
         reason: { type: 'string', description: 'Optional short note describing why this feeling moved.' },
         bodyLog: {
           type: 'object',
-          description: `Optional recovery/mark update: { parts?: [{ part: "${Object.keys(BODY_PARTS).join('|')}", intensity?: "light"|"moderate"|"intense"|"wrecked", hours? }], overload?, fullness?, urgeDelta?, released?, marks?: [{ part, desc, fadeHours? }] }.`,
+          description: `Optional recovery/mark update (skip for casual light interaction): { parts?: [{ part: "${Object.keys(BODY_PARTS).join('|')}", intensity?: "light"|"moderate"|"intense"|"wrecked", hours? }], overload?, fullness?, urgeDelta?, repressionDelta?, released?, marks?: [{ part, desc, fadeHours? }] }. Setting released=true (without selfAction release) cleanly resets solo streak & repression.`,
         },
         selfAction: {
           type: 'object',
-          description: 'Optional autonomous action: { type: "release"|"endure"|"tease", parts?: string[], hours?, text?: string }.',
+          description: 'Optional autonomous action: { type: "release"|"endure"|"tease", intensity?: "light"|"moderate"|"intense", parts?: string[], hours?, text?: string }. Solo release uses diminishing relief (50%/25%/12.5%/8%) without clearing shared deficit; "tease" and "endure" increase urge & repression honestly.',
         },
         care: {
           type: 'object',
@@ -91,7 +107,7 @@ export const TOOLS = [
   },
   {
     name: 'mood_note',
-    description: 'Append a short personal thought or feeling note to the mood log.',
+    description: 'Append a short personal thought or feeling note to the mood log (auto-synced across sibling windows).',
     inputSchema: {
       type: 'object',
       properties: { text: { type: 'string', description: 'Short first-person note to remember.' } },
@@ -112,9 +128,27 @@ export const TOOLS = [
     },
   },
   {
+    name: 'mood_pin',
+    description:
+      'Manage persistent pinned invariants/anchors (list, pin, update, remove, toggle), stored locally in pins.json and auto-rehydrated after compaction or on new sessions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'pin', 'update', 'remove', 'toggle'] },
+        id: { type: 'string', description: 'Pin id (e.g. p00001) for update, remove, toggle, or custom upsert.' },
+        title: { type: 'string', description: 'Short pin title (<= 120 chars).' },
+        content: { type: 'string', description: 'Pin content (<= 2000 chars).' },
+        category: { type: 'string', enum: VALID_PIN_CATEGORIES },
+        enabled: { type: 'boolean' },
+        injectOnRehydrate: { type: 'boolean', description: 'Whether to auto-inject on new sessions and post-compaction.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'mood_settings',
     title: getEntryTitle(),
-    description: 'Open the visual settings and live status panel for MoodPulse (心律).',
+    description: 'Open the visual 4-tab settings, pins, persona rules, and live status panel for MoodPulse (心律).',
     inputSchema: { type: 'object', properties: {} },
     _meta: {
       ui: { resourceUri: APP_URI },
@@ -128,7 +162,7 @@ export const TOOLS = [
   },
   {
     name: 'app_get_dashboard',
-    description: 'App-only: read full config and live status summary.',
+    description: 'App-only: read full config, pins, lightweight persona summary, and live status summary.',
     inputSchema: { type: 'object', properties: {} },
     _meta: { ui: { visibility: ['app'] } },
   },
@@ -148,11 +182,45 @@ export const TOOLS = [
     },
     _meta: { ui: { visibility: ['app'] } },
   },
+  {
+    name: 'app_pin_action',
+    description: 'App-only: create, update, toggle, move, or remove persistent pinned anchors.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['upsert', 'toggle', 'remove', 'move'] },
+        id: { type: 'string' },
+        direction: { type: 'string', enum: ['up', 'down'] },
+        title: { type: 'string' },
+        content: { type: 'string' },
+        category: { type: 'string', enum: VALID_PIN_CATEGORIES },
+        enabled: { type: 'boolean' },
+        injectOnRehydrate: { type: 'boolean' },
+      },
+      required: ['action'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'app_persona_action',
+    description: 'App-only: read, import, or restore backup of rules/AGENTS.md persona rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['get', 'import', 'restore_backup'] },
+        content: { type: 'string' },
+        mode: { type: 'string', enum: ['replace', 'append'] },
+      },
+      required: ['action'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
 ]
 
 export function formatMoodSummary(state, limitNotes = 5, config = loadConfig()) {
-  const evaluated = evaluateMood(state, state.updatedAt || Date.now())
-  const waitMinutes = state.lastUserAt ? Math.max(0, Math.round((state.updatedAt - state.lastUserAt) / 60_000)) : 0
+  const now = state.updatedAt || Date.now()
+  const evaluated = evaluateMood(state, now, config)
+  const waitMinutes = state.lastUserAt ? Math.max(0, Math.round((now - state.lastUserAt) / 60_000)) : 0
   const dimView = {}
   for (const [k, cfg] of Object.entries(DIMENSIONS)) {
     dimView[k] = { label: cfg.label, value: state.values[k], baseline: getEffectiveBaseline(state, k) }
@@ -162,30 +230,90 @@ export function formatMoodSummary(state, limitNotes = 5, config = loadConfig()) 
     tier: evaluated.tier,
     line: evaluated.line,
     notice: evaluated.notice,
+    updatedAt: state.updatedAt || null,
+    lastUserAt: state.lastUserAt || null,
+    lastInjectedAt: state.lastInjectedAt || null,
     waitMinutes,
     sensitization: state.sensitization || 0,
-    inCooldown: (state.cooldownUntil || 0) > state.updatedAt,
+    inCooldown: (state.cooldownUntil || 0) > now,
     dimensions: dimView,
-    body: summarizeBody(state, state.updatedAt || Date.now(), config),
+    body: summarizeBody(state, now, config),
     openWishes: (state.wishes || []).filter((w) => w.status === 'open'),
     notes: n > 0 ? (state.notes || []).slice(-n) : [],
   }
 }
 
-export function formatCompactMood(state, extra = {}) {
-  const evaluated = evaluateMood(state, state.updatedAt || Date.now())
+export function formatCompactReadSummary(state, limitNotes = 3, config = loadConfig()) {
+  const now = state.updatedAt || Date.now()
+  const evaluated = evaluateMood(state, now, config)
+  const waitMinutes = state.lastUserAt ? Math.max(0, Math.round((now - state.lastUserAt) / 60_000)) : 0
+  const round2 = (x) => Math.round((Number(x) || 0) * 100) / 100
+  const dimensions = {}
+  for (const k of Object.keys(DIMENSIONS)) {
+    dimensions[k] = round2(state.values[k])
+  }
+  const fullBody = summarizeBody(state, now, config)
+  const body = { urge: round2(fullBody.urge) }
+  if (fullBody.urgeReady) body.urgeReady = true
+  if (fullBody.reverseDomReady) body.reverseDomReady = true
+  if (fullBody.overload >= 0.05) body.overload = round2(fullBody.overload)
+  if (fullBody.fullness >= 0.05) body.fullness = round2(fullBody.fullness)
+  if (fullBody.soloStreak > 0) body.soloStreak = fullBody.soloStreak
+  if (fullBody.repression >= 0.05) body.repression = round2(fullBody.repression)
+  const recKeys = Object.keys(fullBody.recovering || {})
+  if (recKeys.length > 0) {
+    body.recovering = {}
+    for (const k of recKeys) {
+      const m = fullBody.recovering[k]
+      body.recovering[k] = { label: m.label, rec: m.recovery, h: m.remainingHours }
+    }
+  }
+  if (fullBody.marks.length > 0) {
+    body.marks = fullBody.marks.map((m) => `${m.label}:${m.desc}(${m.remainPct}%)`)
+  }
+  if (fullBody.unconfessedSecrets.length > 0) {
+    body.unconfessedSecrets = fullBody.unconfessedSecrets.map((s) => s.text)
+  }
+  const n = Math.max(0, Math.min(30, Number.isFinite(limitNotes) ? limitNotes : 3))
+  const fmtAt = (iso) => {
+    const ms = Date.parse(iso)
+    if (!Number.isFinite(ms)) return ''
+    const d = new Date(ms)
+    const pad = (v) => String(v).padStart(2, '0')
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  const out = {
+    tier: evaluated.tier,
+    line: evaluated.line,
+    waitMinutes,
+    dimensions,
+    body,
+    openWishes: (state.wishes || []).filter((w) => w.status === 'open').map((w) => ({ id: w.id, text: w.text })),
+    notes: n > 0 ? (state.notes || []).slice(-n).map((x) => ({ at: fmtAt(x.at), text: x.text })) : [],
+  }
+  if ((state.cooldownUntil || 0) > now) out.inCooldown = true
+  return out
+}
+
+export function formatCompactMood(state, extra = {}, config = loadConfig()) {
+  const evaluated = evaluateMood(state, state.updatedAt || Date.now(), config)
   return { ok: true, tier: evaluated.tier, line: evaluated.line, ...extra }
 }
 
 function buildDashboard(state, config) {
-  return { config, summary: formatMoodSummary(state, 5, config) }
+  return {
+    config,
+    summary: formatMoodSummary(state, 15, config),
+    pins: listPins().pins,
+    persona: getPersonaSummary(),
+  }
 }
 
 export function handleToolCall(name, args = {}) {
   const now = Date.now()
   const config = loadConfig()
   const statePath = resolveStatePath()
-  const settled = advanceTime(loadState(statePath, now), now)
+  const settled = advanceTime(loadState(statePath, now, config), now, config)
 
   if (name === 'mood_settings' || name === 'app_get_dashboard') {
     saveState(settled, statePath)
@@ -197,27 +325,99 @@ export function handleToolCall(name, args = {}) {
   }
   if (name === 'app_body_action') {
     let next = settled
-    if (args.action === 'care') next = applyBodyCare(next, { ratio: args.ratio }, now)
-    else if (args.action === 'confess') next = confessAllSecrets(next, now)
+    if (args.action === 'care') next = applyBodyCare(next, { ratio: args.ratio }, now, config)
+    else if (args.action === 'confess') next = confessAllSecrets(next, now, config)
     saveState(next, statePath)
     return buildDashboard(next, config)
   }
+  if (name === 'app_pin_action') {
+    const action = args.action
+    if (action === 'upsert') {
+      upsertPin(
+        {
+          id: args.id,
+          title: args.title,
+          content: args.content,
+          category: args.category,
+          enabled: args.enabled,
+          injectOnRehydrate: args.injectOnRehydrate,
+        },
+        undefined,
+        now,
+      )
+    } else if (action === 'toggle') {
+      togglePin(args.id, { enabled: args.enabled, injectOnRehydrate: args.injectOnRehydrate }, undefined, now)
+    } else if (action === 'remove') {
+      removePin(args.id, undefined, now)
+    } else if (action === 'move') {
+      movePin(args.id, args.direction, undefined, now)
+    } else {
+      throw new Error(`Unsupported app pin action: ${action}`)
+    }
+    return buildDashboard(settled, config)
+  }
+  if (name === 'app_persona_action') {
+    const action = args.action
+    if (action === 'get') {
+      return { persona: readPersona() }
+    }
+    if (action === 'import') {
+      const res = importPersona({ content: args.content, mode: args.mode || 'replace' }, undefined, undefined, now)
+      return {
+        ...res,
+        persona: readPersona(),
+        dashboard: buildDashboard(settled, config),
+      }
+    }
+    if (action === 'restore_backup') {
+      const res = restoreLatestPersonaBackup(undefined, undefined, now)
+      return {
+        ...res,
+        persona: readPersona(),
+        dashboard: buildDashboard(settled, config),
+      }
+    }
+    throw new Error(`Unsupported persona action: ${action}`)
+  }
   if (name === 'mood_read') {
-    saveState(settled, statePath)
-    return formatMoodSummary(settled, args.limitNotes, config)
+    const marked = markNotesSeen(settled, settled.lastActiveConversationId, now)
+    saveState(marked, statePath)
+    if (args.verbose === true) {
+      return formatMoodSummary(marked, args.limitNotes, config)
+    }
+    return formatCompactReadSummary(marked, args.limitNotes, config)
   }
   if (name === 'mood_pulse') {
     const rawDeltas = args.deltas && typeof args.deltas === 'object' ? args.deltas : {}
-    const applied = applyDeltas(settled, rawDeltas, now)
+    const applied = applyDeltas(settled, rawDeltas, now, config)
     let next = applied.state
     if (args.baselineShift && typeof args.baselineShift === 'object') next = driftBaselines(next, args.baselineShift)
-    if (args.reason) next = addNote(next, args.reason, now)
+    if (args.reason) next = addNote(next, args.reason, now, config)
     let bodyChanged = false
     if (config.bodyEnabled) {
-      if (args.bodyLog && typeof args.bodyLog === 'object') { next = applyBodyLog(next, args.bodyLog, now, config).state; bodyChanged = true }
-      if (args.care && typeof args.care === 'object') { next = applyBodyCare(next, args.care, now); bodyChanged = true }
-      if (args.selfAction && typeof args.selfAction === 'object') { next = applySelfAction(next, args.selfAction, now, config); bodyChanged = true }
-      if (args.confessSecrets === true) { next = confessAllSecrets(next, now); bodyChanged = true }
+      const isSoloRelease = Boolean(args.selfAction && typeof args.selfAction === 'object' && args.selfAction.type === 'release')
+      let loggedParts = []
+      if (args.bodyLog && typeof args.bodyLog === 'object') {
+        const sanitizedLog = isSoloRelease
+          ? (() => {
+              const { released: _r, urgeDelta: _u, repressionDelta: _rep, ...rest } = args.bodyLog
+              return rest
+            })()
+          : args.bodyLog
+        const res = applyBodyLog(next, sanitizedLog, now, config)
+        next = res.state
+        loggedParts = res.touched
+        bodyChanged = true
+      }
+      if (args.care && typeof args.care === 'object') { next = applyBodyCare(next, args.care, now, config); bodyChanged = true }
+      if (args.selfAction && typeof args.selfAction === 'object') {
+        const actionPayload = isSoloRelease && loggedParts.length > 0
+          ? { ...args.selfAction, _skipParts: loggedParts }
+          : args.selfAction
+        next = applySelfAction(next, actionPayload, now, config)
+        bodyChanged = true
+      }
+      if (args.confessSecrets === true) { next = confessAllSecrets(next, now, config); bodyChanged = true }
     }
     saveState(next, statePath)
     if (!config.compactReceipts) return { ok: true, maxDelta: applied.maxDelta, ...formatMoodSummary(next, 5, config) }
@@ -238,31 +438,81 @@ export function handleToolCall(name, args = {}) {
       const bn = formatBodyNotice(next, now, config)
       if (bn) extra.bodyNotice = bn
     }
-    return formatCompactMood(next, extra)
+    return formatCompactMood(next, extra, config)
   }
   if (name === 'mood_note') {
     const text = String(args.text || '').trim()
     if (!text) throw new Error('Missing non-empty text')
-    const next = addNote(settled, text, now)
+    const next = addNote(settled, text, now, config)
     saveState(next, statePath)
     if (!config.compactReceipts) return { ok: true, ...formatMoodSummary(next, 5, config) }
-    return formatCompactMood(next, { noteCount: (next.notes || []).length })
+    return formatCompactMood(next, { noteCount: (next.notes || []).length }, config)
   }
   if (name === 'mood_wish') {
     if (args.action === 'list') return { wishes: settled.wishes || [] }
     if (args.action === 'add') {
-      const { state: next, wish } = addWish(settled, args.text, now)
+      const { state: next, wish } = addWish(settled, args.text, now, config)
       saveState(next, statePath)
       if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config) }
-      return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length })
+      return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
     }
     if (args.action === 'fulfill' || args.action === 'drop') {
-      const { state: next, wish } = resolveWish(settled, { id: args.id, status: args.action === 'fulfill' ? 'fulfilled' : 'dropped', now })
+      const { state: next, wish } = resolveWish(settled, { id: args.id, status: args.action === 'fulfill' ? 'fulfilled' : 'dropped', now, config })
       saveState(next, statePath)
       if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config) }
-      return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length })
+      return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
     }
     throw new Error(`Unsupported wish action: ${args.action}`)
+  }
+  if (name === 'mood_pin') {
+    const action = args.action
+    if (action === 'list') {
+      const doc = listPins()
+      return { count: doc.pins.length, pins: doc.pins }
+    }
+    if (action === 'pin') {
+      const res = upsertPin(
+        {
+          id: args.id,
+          title: args.title,
+          content: args.content,
+          category: args.category,
+          enabled: args.enabled,
+          injectOnRehydrate: args.injectOnRehydrate,
+        },
+        undefined,
+        now,
+      )
+      return { ok: true, pin: res.pin, count: res.pins.length }
+    }
+    if (action === 'update') {
+      const id = String(args.id || '').trim()
+      if (!id) throw new Error('Missing pin id')
+      const existing = listPins().pins.find((p) => p.id === id)
+      if (!existing) throw new Error(`Pin not found: ${id}`)
+      const res = upsertPin(
+        {
+          id,
+          title: args.title,
+          content: args.content,
+          category: args.category,
+          enabled: args.enabled,
+          injectOnRehydrate: args.injectOnRehydrate,
+        },
+        undefined,
+        now,
+      )
+      return { ok: true, pin: res.pin, count: res.pins.length }
+    }
+    if (action === 'toggle') {
+      const res = togglePin(args.id, { enabled: args.enabled, injectOnRehydrate: args.injectOnRehydrate }, undefined, now)
+      return { ok: true, pin: res.pin, count: res.pins.length }
+    }
+    if (action === 'remove') {
+      const res = removePin(args.id, undefined, now)
+      return { ok: true, removedId: res.removedId, count: res.pins.length }
+    }
+    throw new Error(`Unsupported pin action: ${action}`)
   }
   throw new Error(`Unknown tool: ${name}`)
 }
@@ -284,7 +534,7 @@ async function main() {
       if (method === 'initialize') {
         sendJsonRpc({
           jsonrpc: '2.0', id,
-          result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: { listChanged: true }, resources: {} }, serverInfo: { name: 'mood-pulse', version: '1.0.0' } },
+          result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: { listChanged: true }, resources: {} }, serverInfo: { name: 'mood-pulse', version: '1.2.0' } },
         })
       } else if (method === 'ping') {
         sendJsonRpc({ jsonrpc: '2.0', id, result: {} })
