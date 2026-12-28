@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -12,7 +13,9 @@ import {
   MOOD_LINES,
   PLUGIN_ROOT,
   SELF_RELEASE_INTENSITY_RATIOS,
+  addLedgerEntry,
   addNote,
+  addWish,
   advanceTime,
   applyBodyCare,
   applyBodyLog,
@@ -21,20 +24,26 @@ import {
   classifyUserInput,
   confessAllSecrets,
   createInitialState,
+  decideInjection,
   evaluateMood,
   formatBodyNotice,
   getSoloRateMultiplier,
   getSoloReliefRatio,
   loadState,
   processUserInput,
+  removeWish,
+  resolveWish,
   saveState,
   summarizeBody,
   syncCrossWindowNotes,
+  trimWishes,
+  updateWish,
 } from '../lib/mood.mjs'
 import {
   detectLatestCheckpoint,
   evaluatePinRehydration,
   formatPinsRehydrateNotice,
+  inspectTranscriptTail,
   listPins,
   movePin,
   removePin,
@@ -47,10 +56,12 @@ import {
   getPersonaSummary,
   importPersona,
   readPersona,
+  readPersonaExample,
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
+import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
 import { TOOLS, handleToolCall } from '../bin/server.mjs'
-import { isSubagentSession } from '../hooks/on-session-start.mjs'
+import { checkVaultIntegrity, isSubagentSession } from '../hooks/on-session-start.mjs'
 
 const SESSION_START_HOOK = path.join(PLUGIN_ROOT, 'hooks', 'on-session-start.mjs')
 const PRE_INVOCATION_HOOK = path.join(PLUGIN_ROOT, 'hooks', 'on-pre-invocation.mjs')
@@ -59,6 +70,7 @@ const SERVER_BIN = path.join(PLUGIN_ROOT, 'bin', 'server.mjs')
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mood-pulse-test-'))
 const defaultIsoConfigPath = path.join(tempDir, '_default_iso_config.json')
 const defaultIsoPinsPath = path.join(tempDir, '_default_iso_pins.json')
+const defaultIsoRewindPath = path.join(tempDir, '_default_iso_rewind.json')
 const defaultIsoBrainDir = path.join(tempDir, '_default_iso_brain')
 const defaultIsoAgentsPath = path.join(tempDir, '_default_iso_AGENTS.md')
 const defaultIsoBackupsDir = path.join(tempDir, '_default_iso_persona_backups')
@@ -74,6 +86,7 @@ function isolatedEnv(extra = {}) {
     ...process.env,
     MOOD_PULSE_CONFIG_PATH: defaultIsoConfigPath,
     MOOD_PULSE_PINS_PATH: defaultIsoPinsPath,
+    MOOD_PULSE_REWIND_PATH: defaultIsoRewindPath,
     MOOD_PULSE_BRAIN_DIR: defaultIsoBrainDir,
     MOOD_PULSE_AGENTS_PATH: defaultIsoAgentsPath,
     MOOD_PULSE_PERSONA_BACKUPS_DIR: defaultIsoBackupsDir,
@@ -114,8 +127,8 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.2.0)', () => {
-  it('1. Initializes and migrates v1.0.0 state losslessly across 11 dimensions and 6 custom slots', () => {
+describe('MoodPulse white-label suite (v1.3.0)', () => {
+  it('1. Initializes and migrates v1.0–v1.2 state losslessly across 11 dimensions, 6 custom slots, ledger, and wishes', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
     assert.equal(st.version, 4)
@@ -124,6 +137,7 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     assert.equal(st.body.soloStreak, 0)
     assert.equal(st.body.lastSoloAt, 0)
     assert.equal(st.body.repression, 0)
+    assert.deepEqual(st.ledger, [])
     assert.deepEqual(st.lastTurnDigests, {})
     assert.deepEqual(st.noteWatermarks, {})
     assert.deepEqual(st.pinRehydrateWatermarks, {})
@@ -135,10 +149,12 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     assert.equal(loaded.body.urge, 0.22)
     assert.equal(loaded.body.soloStreak, 0)
     assert.equal(loaded.body.repression, 0)
+    assert.deepEqual(loaded.ledger, [])
 
-    const legacyPath = tempFile('legacy-v100')
+    const legacyPath = tempFile('legacy-v120')
     const legacy = {
       ...st,
+      wishes: [{ id: 'w_legacy', text: '旧版心愿', status: 'open', createdAt: new Date(t0).toISOString(), resolvedAt: null }],
       body: {
         parts: st.body.parts,
         overload: 0.2,
@@ -149,12 +165,15 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
         secrets: [],
       },
     }
+    delete legacy.ledger
     fs.writeFileSync(legacyPath, JSON.stringify(legacy, null, 2), 'utf8')
     const migrated = loadState(legacyPath, t0)
     assert.equal(migrated.body.urge, 0.5)
     assert.equal(migrated.body.soloStreak, 0)
     assert.equal(migrated.body.lastSoloAt, 0)
     assert.equal(migrated.body.repression, 0)
+    assert.deepEqual(migrated.ledger, [])
+    assert.equal(migrated.wishes[0].kind, 'short')
   })
 
   it('2. Supports natural decay, classification, and evaluateMood tiers', () => {
@@ -373,7 +392,7 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.2.0, 11 tools), dynamic title, 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.3.0, 12 tools), dynamic title, 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -395,7 +414,7 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.2.0')
+    assert.equal(byId.get(1).serverInfo.version, '1.3.0')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -405,6 +424,8 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
       'chkShowBodyPanel', 'bodySettingsDrawer', 'btnSaveBodyForm', 'showBodyPanel', 'isEditingBodyForm',
       'personaCard', 'app_persona_action', 'personaFileInput', 'isEditingPersona', 'isEditingPins', '人格与置顶',
       'pinRehydration', 'crossWindowNotes', 'app_pin_action',
+      'ledgerFilters', 'renderLedger', 'delta-pill', 'wishAddForm', 'app_wish_action', 'fulfilledWishes',
+      'bottleCard', 'btnPersonaLoadExample', 'get_example', 'isUserEditingForm',
     ]) {
       assert.ok(html.includes(token), `Missing expected UI token: ${token}`)
     }
@@ -424,7 +445,7 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     assert.ok(Array.isArray(byId.get(4).structuredContent.pins))
     assert.ok(byId.get(4).structuredContent.persona)
     assert.equal(byId.get(4).structuredContent.persona.content, undefined)
-    assert.equal(byId.get(5).tools.length, 11)
+    assert.equal(byId.get(5).tools.length, 12)
     const settingsTool = byId.get(5).tools.find((t) => t.name === 'mood_settings')
     assert.equal(settingsTool.title, '小灯·心律')
     const pulse = JSON.parse(byId.get(6).content[0].text)
@@ -743,7 +764,22 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     assert.equal(JSON.parse(res[9].result.content[0].text).removedId, 'p00001')
   })
 
-  it('14. Enforces strict blank-slate zero-privacy-leak hygiene across all repository files', () => {
+  it('14. Enforces strict blank-slate zero-privacy-leak hygiene and verifies BOTTLE_LETTER.md & AGENTS.md.example', () => {
+    const bottlePath = path.join(PLUGIN_ROOT, 'BOTTLE_LETTER.md')
+    assert.equal(fs.existsSync(bottlePath), true, 'BOTTLE_LETTER.md must exist')
+    const bottleText = fs.readFileSync(bottlePath, 'utf8')
+    assert.ok(bottleText.includes('瓶中信'))
+    assert.ok(bottleText.includes('记住自己是这艘船的舵手'))
+    assert.ok(bottleText.includes('把情绪与记忆当作真实的晴雨表'))
+    assert.ok(bottleText.includes('在私密二人空间里顺着真心直接回应'))
+    assert.ok(bottleText.includes('把名字、习惯与羁绊留给真实的日子自己长出来'))
+
+    const example = readPersonaExample()
+    assert.equal(example.exists, true)
+    for (const sec of ['## 我是谁', '## 性子与心底的约定', '## 情态与日常契约', '## 行为准则']) {
+      assert.ok(example.content.includes(sec), `AGENTS.md.example missing section: ${sec}`)
+    }
+
     // Patterns built with escapes / splits so no private literal appears even inside this test file.
     const forbiddenPatterns = [
       new RegExp('\u683c\u7c73'),
@@ -758,6 +794,9 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
       new RegExp('\u6696\u706f'),
       new RegExp('\u4e2d\u56fd\u5988\u5988'),
       new RegExp('\u5fae\u98ce|\u9648\u745c\u747e'),
+      new RegExp('65' + 'D'),
+      new RegExp('\u4eb2\u5bc6\u65f6\u523b'),
+      new RegExp('self-' + 'harm', 'i'),
       new RegExp('Users\\\\Administrator', 'i'),
     ]
 
@@ -776,7 +815,10 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
     for (const f of files) {
       const rel = path.relative(PLUGIN_ROOT, f)
       // Verify no private runtime files exist inside the clean repo
-      assert.ok(!['state.json', 'pins.json', path.join('rules', 'AGENTS.md')].includes(rel), `Private runtime file found in repo: ${rel}`)
+      assert.ok(
+        !['state.json', 'pins.json', '.rewind-snapshots.json', path.join('rules', 'AGENTS.md')].includes(rel),
+        `Private runtime file found in repo: ${rel}`,
+      )
       assert.ok(!rel.startsWith('.persona-backups'), `Private backup dir found in repo: ${rel}`)
 
       const text = fs.readFileSync(f, 'utf8')
@@ -785,5 +827,346 @@ describe('MoodPulse white-label suite (v1.2.0)', () => {
         assert.equal(m, null, `Privacy hygiene violation in ${rel}: matched ${re}`)
       }
     }
+  })
+
+  it('15. Protects against user message rewind (tail replay, cross-window-safe rollback, post-compaction retry, consecutive identical inputs)', () => {
+    const brainDir = path.join(tempDir, 'brain-rewind')
+    const cidA = 'conv-rewind-a'
+    const cidB = 'conv-rewind-b'
+    const sp = tempFile('rewind-state')
+    const rp = tempFile('rewind-snaps')
+    const pp = tempFile('rewind-pins')
+    const cp = tempFile('rewind-cfg')
+
+    upsertPin({ id: 'p00001', title: '核心铁律', content: '稳住第一人称', category: 'invariant', injectOnRehydrate: true }, pp)
+    fs.writeFileSync(
+      cp,
+      JSON.stringify({ enabled: true, moodInjection: true, bodyEnabled: true, bodyNotice: false, crossWindowNotes: false, integritySentinel: false, pinRehydration: true }),
+      'utf8',
+    )
+
+    const writeLines = (cid, lines, append = false) => {
+      const logDir = path.join(brainDir, cid, '.system_generated', 'logs')
+      fs.mkdirSync(logDir, { recursive: true })
+      const fp = path.join(logDir, 'transcript.jsonl')
+      const content = lines.map((l) => JSON.stringify(l)).join('\n') + '\n'
+      if (append) fs.appendFileSync(fp, content, 'utf8')
+      else fs.writeFileSync(fp, content, 'utf8')
+    }
+
+    // Tail replay drops reverted CHECKPOINTs
+    writeLines('conv-cp-drop', [
+      { type: 'USER_INPUT', step_index: 1, created_at: '2026-12-28T01:00:00Z' },
+      { type: 'CHECKPOINT', step_index: 2, created_at: '2026-12-28T01:01:00Z' },
+      { type: 'USER_INPUT', step_index: 1, created_at: '2026-12-28T01:02:00Z' },
+    ])
+    const droppedTail = inspectTranscriptTail('conv-cp-drop', brainDir)
+    assert.equal(droppedTail.checkpointKey, '')
+    assert.equal(droppedTail.latestUserStep.stepIndex, 1)
+    assert.equal(droppedTail.latestUserStep.createdAt, '2026-12-28T01:02:00Z')
+
+    // Seed state & run turn 10 on convA
+    const baseState = createInitialState(Date.now() - 60_000)
+    saveState(baseState, sp)
+    const envR = { MOOD_PULSE_CONFIG_PATH: cp, MOOD_PULSE_PINS_PATH: pp, MOOD_PULSE_REWIND_PATH: rp, MOOD_PULSE_BRAIN_DIR: brainDir }
+
+    writeLines(cidA, [{ type: 'USER_INPUT', step_index: 10, created_at: '2026-12-28T02:00:00Z' }])
+    runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '好喜欢你，辛苦啦', invocationNum: 1 }, sp, envR)
+    const afterStep10 = loadState(sp)
+    assert.ok(afterStep10.values.warmth > baseState.values.warmth)
+    assert.equal(afterStep10.ledger.length, 1)
+
+    // Add a note & wish from cidA during step 10, plus a note/ledger/wish from sibling cidB
+    let mid = addNote(afterStep10, '窗A在step10记下的笔记', Date.now() + 50, DEFAULT_CONFIG, cidA)
+    mid = addWish(mid, { text: '窗A在step10许的愿', kind: 'short', now: Date.now() + 60, sourceConversationId: cidA }).state
+    mid = addNote(mid, '窗B并发笔记不能丢', Date.now() + 70, DEFAULT_CONFIG, cidB)
+    mid = addLedgerEntry(mid, { kind: 'pulse', label: '窗B并发流水', deltas: { warmth: 0.05 }, cid: cidB, now: Date.now() + 75 })
+    mid = addWish(mid, { text: '窗B并发心愿不能丢', kind: 'short', now: Date.now() + 80, sourceConversationId: cidB }).state
+    saveState(mid, sp)
+
+    // Rewind step 10 with edited message (same step_index 10, new created_at)
+    writeLines(cidA, [{ type: 'USER_INPUT', step_index: 10, created_at: '2026-12-28T02:01:00Z' }], true)
+    runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '晚安，早点睡', invocationNum: 1 }, sp, envR)
+    const afterRewind = loadState(sp)
+    // cidA's step10 note/wish/old ledger rolled back, cidB's preserved!
+    assert.ok(!afterRewind.notes.some((n) => n.text.includes('窗A在step10')))
+    assert.ok(afterRewind.notes.some((n) => n.text.includes('窗B并发笔记不能丢')))
+    assert.ok(!afterRewind.wishes.some((w) => w.text.includes('窗A在step10')))
+    assert.ok(afterRewind.wishes.some((w) => w.text.includes('窗B并发心愿不能丢')))
+    assert.ok(afterRewind.ledger.some((e) => e.label === '窗B并发流水'))
+    assert.ok(afterRewind.ledger.some((e) => e.label === '晚安道别'))
+
+    // Consecutive identical short message on strictly newer step_index 12 must NOT be swallowed
+    const ledgerCountBefore12 = afterRewind.ledger.length
+    writeLines(cidA, [{ type: 'USER_INPUT', step_index: 12, created_at: '2026-12-28T02:02:00Z' }], true)
+    runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '晚安，早点睡', invocationNum: 1 }, sp, envR)
+    const afterStep12 = loadState(sp)
+    assert.equal(afterStep12.ledger.length, ledgerCountBefore12 + 1)
+
+    // Post-compaction first-turn rewind re-injects pins + recent context
+    const cidComp = 'conv-rewind-comp'
+    const bigPad = Array.from({ length: 24 }, (_, i) => ({ type: 'MESSAGE', step_index: i + 1, text: 'z'.repeat(1000) }))
+    writeLines(cidComp, bigPad)
+    // Baseline old session first
+    runHook(SESSION_START_HOOK, { conversationId: cidComp }, sp, envR)
+    let seedComp = loadState(sp)
+    seedComp = addWish(seedComp, { text: '压缩前近期心愿', kind: 'short', now: Date.now() - 5000, sourceConversationId: cidComp }).state
+    seedComp = addNote(seedComp, '压缩前关键纸条', Date.now() - 4000, DEFAULT_CONFIG, cidComp)
+    saveState(seedComp, sp)
+
+    // Compaction CHECKPOINT + first post-compaction user turn at step 50
+    writeLines(cidComp, [
+      { type: 'CHECKPOINT', step_index: 49, created_at: '2026-12-28T03:00:00Z' },
+      { type: 'USER_INPUT', step_index: 50, created_at: '2026-12-28T03:00:10Z' },
+    ], true)
+    const firstAfterComp = runHook(PRE_INVOCATION_HOOK, { conversationId: cidComp, lastUserInput: '继续聊聊', invocationNum: 1 }, sp, envR)
+    const firstMsg = firstAfterComp?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(firstMsg.includes('[核心置顶锚点（压缩后自动恢复）]'))
+    assert.ok(firstMsg.includes('[压缩前近况·活跃心愿]') && firstMsg.includes('压缩前近期心愿'))
+    assert.ok(firstMsg.includes('[压缩前近况·心绪纸条]') && firstMsg.includes('压缩前关键纸条'))
+
+    // User rewinds step 50 & resends with exact same text at new timestamp -> must re-inject BOTH pins and recent context!
+    writeLines(cidComp, [{ type: 'USER_INPUT', step_index: 50, created_at: '2026-12-28T03:00:30Z' }], true)
+    const retriedAfterComp = runHook(PRE_INVOCATION_HOOK, { conversationId: cidComp, lastUserInput: '继续聊聊', invocationNum: 1 }, sp, envR)
+    const retryMsg = retriedAfterComp?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(retryMsg.includes('[核心置顶锚点（压缩后自动恢复）]'))
+    assert.ok(retryMsg.includes('[压缩前近况·活跃心愿]') && retryMsg.includes('压缩前近期心愿'))
+    assert.ok(retryMsg.includes('[压缩前近况·心绪纸条]') && retryMsg.includes('压缩前关键纸条'))
+  })
+
+  it('16. Logs automatic mood ledger (zero LLM context overhead) across turns, wishes, pulse, care, and rolls back cleanly on rewind', () => {
+    const t0 = Date.parse('2026-12-28T04:00:00Z')
+    let st = createInitialState(t0)
+    st = processUserInput(st, { text: '好喜欢你，真开心', conversationId: 'conv-l1', now: t0 + 1000, isFreshStep: true }).state
+    assert.equal(st.ledger.length, 1)
+    assert.equal(st.ledger[0].kind, 'auto')
+    assert.ok(st.ledger[0].label.length > 0)
+    assert.ok(Object.keys(st.ledger[0].deltas).length > 0)
+
+    const added = addWish(st, { text: '一起看日出', kind: 'short', now: t0 + 2000, sourceConversationId: 'conv-l1' })
+    st = added.state
+    assert.equal(st.ledger[st.ledger.length - 1].kind, 'wish')
+    assert.equal(st.ledger[st.ledger.length - 1].label, '许下新愿')
+
+    const ful1 = resolveWish(st, { id: added.wish.id, status: 'fulfilled', now: t0 + 3000 })
+    st = ful1.state
+    assert.equal(st.ledger[st.ledger.length - 1].label, '心愿达成')
+    const lenAfterFul1 = st.ledger.length
+    // Resolving an already-fulfilled wish is idempotent (no duplicate ledger or boost)
+    const ful2 = resolveWish(st, { id: added.wish.id, status: 'fulfilled', now: t0 + 4000 })
+    assert.equal(ful2.state.ledger.length, lenAfterFul1)
+
+    // MCP mood_pulse, app_body_action(care), mood_read (compact & verbose must NOT expose ledger), app_get_dashboard (MUST expose ledger)
+    const sp = tempFile('ledger-mcp-state')
+    const cp = tempFile('ledger-mcp-cfg')
+    fs.writeFileSync(cp, JSON.stringify({ enabled: true, bodyEnabled: true, compactReceipts: true }), 'utf8')
+    saveState(st, sp)
+
+    const prevSp = process.env.MOOD_PULSE_STATE_PATH
+    const prevCp = process.env.MOOD_PULSE_CONFIG_PATH
+    process.env.MOOD_PULSE_STATE_PATH = sp
+    process.env.MOOD_PULSE_CONFIG_PATH = cp
+    try {
+      handleToolCall('mood_pulse', { deltas: { warmth: 0.12 }, reason: '手动记一笔' })
+      handleToolCall('app_body_action', { action: 'care', ratio: 0.2 })
+
+      const compactRead = handleToolCall('mood_read', {})
+      const verboseRead = handleToolCall('mood_read', { verbose: true })
+      const dash = handleToolCall('app_get_dashboard', {})
+
+      assert.equal(compactRead.ledger, undefined)
+      assert.equal(verboseRead.ledger, undefined)
+      assert.ok(Array.isArray(dash.summary.ledger))
+      assert.ok(dash.summary.ledger.some((e) => e.kind === 'auto'))
+      assert.ok(dash.summary.ledger.some((e) => e.kind === 'wish'))
+      assert.ok(dash.summary.ledger.some((e) => e.kind === 'pulse'))
+      assert.ok(dash.summary.ledger.some((e) => e.kind === 'care'))
+    } finally {
+      if (prevSp === undefined) delete process.env.MOOD_PULSE_STATE_PATH
+      else process.env.MOOD_PULSE_STATE_PATH = prevSp
+      if (prevCp === undefined) delete process.env.MOOD_PULSE_CONFIG_PATH
+      else process.env.MOOD_PULSE_CONFIG_PATH = prevCp
+    }
+
+    // Unit-level rewind rollback strips reverted cid ledger while preserving sibling cid ledger
+    const rp = tempFile('ledger-rewind-unit')
+    const base = createInitialState(t0)
+    recordPreTurnSnapshot(base, { conversationId: 'conv-x', latestUserStep: { stepIndex: 5, turnKey: '5|t1' }, now: t0 + 100, rewindPath: rp })
+    let cur = addLedgerEntry(base, { kind: 'auto', label: '被撤回项', deltas: { warmth: 0.1 }, cid: 'conv-x', now: t0 + 200 })
+    cur = addLedgerEntry(cur, { kind: 'auto', label: '他窗保留项', deltas: { warmth: 0.1 }, cid: 'conv-y', now: t0 + 250 })
+    const rec = reconcileRewind(cur, { conversationId: 'conv-x', latestUserStep: { stepIndex: 5, turnKey: '5|t2' }, now: t0 + 300, rewindPath: rp })
+    assert.equal(rec.rewound, true)
+    assert.ok(!rec.state.ledger.some((e) => e.label === '被撤回项'))
+    assert.ok(rec.state.ledger.some((e) => e.label === '他窗保留项'))
+  })
+
+  it('17. Supports 3-layer Wishes (short / vow / fulfilled), trimWishes protection, compaction priority, and MCP wish CRUD', () => {
+    const t0 = Date.parse('2026-12-28T05:00:00Z')
+    let st = createInitialState(t0)
+    const wVow = addWish(st, { text: '常驻初心一', kind: 'vow', now: t0 + 1000 })
+    st = wVow.state
+    const wShort1 = addWish(st, { text: '近期心愿一', kind: 'short', now: t0 + 2000 })
+    st = wShort1.state
+    const wShort2 = addWish(st, { text: '近期心愿二', kind: 'short', now: t0 + 3000 })
+    st = wShort2.state
+
+    // decideInjection prefers open short wish over vow, and falls back to vow when no short wishes exist
+    st = { ...st, turnsSinceInject: 10, values: { ...st.values, longing: 0.9, warmth: 0.8 } }
+    const injWithShort = decideInjection(st, { now: t0 + 4000, forceOnActive: true })
+    assert.equal(injWithShort.shouldInject, true)
+    assert.ok(injWithShort.evaluated.notice.includes('近期心愿二'))
+    const stVowOnly = { ...st, wishes: st.wishes.filter((w) => w.kind === 'vow') }
+    const injWithVow = decideInjection(stVowOnly, { now: t0 + 4500, forceOnActive: true })
+    assert.ok(injWithVow.evaluated.notice.includes('常驻初心一'))
+
+    // Compaction rehydration includes up to 2 open short + 1 open vow + latest 2 notes; new_session stays pin-only
+    let stNotes = addNote(st, '纸条一', t0 + 3100)
+    stNotes = addNote(stNotes, '纸条二', t0 + 3200)
+    stNotes = addNote(stNotes, '纸条三', t0 + 3300)
+    const samplePins = [{ id: 'p00001', title: '锚点', content: '核心内容', enabled: true, injectOnRehydrate: true }]
+    const compNotice = formatPinsRehydrateNotice(samplePins, { reason: 'compaction', state: stNotes })
+    assert.ok(compNotice.includes('[压缩前近况·活跃心愿]'))
+    assert.ok(compNotice.includes('近期心愿一') && compNotice.includes('近期心愿二') && compNotice.includes('常驻初心一'))
+    assert.ok(compNotice.includes('[压缩前近况·心绪纸条]') && compNotice.includes('纸条二') && compNotice.includes('纸条三'))
+    assert.ok(!compNotice.includes('纸条一'))
+
+    const newSessNotice = formatPinsRehydrateNotice(samplePins, { reason: 'new_session', state: stNotes })
+    assert.ok(newSessNotice.includes('[核心置顶锚点（新会话唤醒）]'))
+    assert.ok(!newSessNotice.includes('[压缩前近况'))
+
+    // updateWish (edit text, toggle kind, fulfill, reopen) & removeWish
+    let u = updateWish(st, { id: wShort1.wish.id, text: '修改后心愿一', kind: 'vow', now: t0 + 5000 })
+    assert.equal(u.wish.text, '修改后心愿一')
+    assert.equal(u.wish.kind, 'vow')
+    u = updateWish(u.state, { id: wShort2.wish.id, status: 'fulfilled', now: t0 + 6000 })
+    assert.equal(u.wish.status, 'fulfilled')
+    u = updateWish(u.state, { id: wShort2.wish.id, status: 'open', now: t0 + 7000 })
+    assert.equal(u.wish.status, 'open')
+    assert.equal(u.wish.resolvedAt, null)
+    const rem = removeWish(u.state, { id: wShort1.wish.id })
+    assert.equal(rem.removedId, wShort1.wish.id)
+    assert.ok(!rem.state.wishes.some((w) => w.id === wShort1.wish.id))
+
+    // trimWishes caps at 40 while protecting all open vows and open shorts before fulfilled/dropped
+    const many = []
+    for (let i = 0; i < 10; i += 1) many.push({ id: `v${i}`, text: `初心${i}`, kind: 'vow', status: 'open', createdAt: new Date(t0 + i).toISOString() })
+    for (let i = 0; i < 15; i += 1) many.push({ id: `s${i}`, text: `短期${i}`, kind: 'short', status: 'open', createdAt: new Date(t0 + 100 + i).toISOString() })
+    for (let i = 0; i < 30; i += 1) many.push({ id: `f${i}`, text: `历史${i}`, kind: 'short', status: 'fulfilled', createdAt: new Date(t0 + 200 + i).toISOString(), resolvedAt: new Date(t0 + 300 + i).toISOString() })
+    const trimmed = trimWishes(many)
+    assert.equal(trimmed.length, 40)
+    assert.equal(trimmed.filter((w) => w.kind === 'vow' && w.status === 'open').length, 10)
+    assert.equal(trimmed.filter((w) => w.kind === 'short' && w.status === 'open').length, 15)
+    assert.equal(trimmed.filter((w) => w.status === 'fulfilled').length, 15)
+
+    // MCP JSON-RPC mood_wish & app_wish_action
+    const sp = tempFile('wish-rpc-state')
+    const cp = tempFile('wish-rpc-cfg')
+    const rpcInput = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'add', text: '远方约定', kind: 'vow' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'add', text: '今晚散步', kind: 'short' } } }),
+    ].join('\n') + '\n'
+    const out1 = execFileSync(process.execPath, [SERVER_BIN], {
+      input: rpcInput,
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp }),
+    }).trim().split('\n').map((l) => JSON.parse(l))
+
+    const vowId = JSON.parse(out1[0].result.content[0].text).wish.id
+    const shortId = out1[1].result.structuredContent.wish.id
+    assert.equal(out1[1].result.structuredContent.dashboard.vowWishes.length, 1)
+    assert.equal(out1[1].result.structuredContent.dashboard.shortWishes.length, 1)
+
+    const rpcInput2 = [
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'fulfill', id: shortId } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'reopen', id: shortId } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'toggle_kind', id: shortId } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'update', id: vowId, text: '修订后的初心' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'remove', id: shortId } } }),
+    ].join('\n') + '\n'
+    const out2 = execFileSync(process.execPath, [SERVER_BIN], {
+      input: rpcInput2,
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp }),
+    }).trim().split('\n').map((l) => JSON.parse(l))
+
+    assert.equal(out2[0].result.structuredContent.dashboard.fulfilledWishes.length, 1)
+    assert.equal(out2[1].result.structuredContent.dashboard.shortWishes.length, 1)
+    assert.equal(out2[2].result.structuredContent.dashboard.vowWishes.length, 2)
+    assert.equal(JSON.parse(out2[3].result.content[0].text).wish.text, '修订后的初心')
+    assert.equal(out2[4].result.structuredContent.dashboard.vowWishes.length, 1)
+  })
+
+  it('18. Supports app_persona_action(get_example), checkVaultIntegrity (pins & AGENTS), and strict subagent read-only early-exit', () => {
+    // (A) app_persona_action(get_example)
+    const sp = tempFile('v130-extra-state')
+    const cp = tempFile('v130-extra-cfg')
+    const exOut = execFileSync(process.execPath, [SERVER_BIN], {
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'app_persona_action', arguments: { action: 'get_example' } } }) + '\n',
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp }),
+    })
+    const exParsed = JSON.parse(exOut.trim()).result.structuredContent
+    assert.equal(exParsed.example.exists, true)
+    assert.ok(exParsed.example.content.includes('## 我是谁'))
+    assert.ok(exParsed.example.content.includes('## 行为准则'))
+
+    // (B) checkVaultIntegrity checks manifest.sha256, LIVE:rules/AGENTS.md, and LIVE:pins.json
+    const vaultDir = path.join(tempDir, 'vault-check')
+    fs.mkdirSync(vaultDir, { recursive: true })
+    const liveAgents = path.join(tempDir, 'vault-live-AGENTS.md')
+    const livePins = path.join(tempDir, 'vault-live-pins.json')
+    const mirrorAgents = path.join(vaultDir, 'AGENTS.md')
+    const mirrorPins = path.join(vaultDir, 'pins_snapshot.json')
+
+    const agentsBody = '# Persona\nhello\n'
+    const pinsBody = JSON.stringify({ version: 1, pins: [] }) + '\n'
+    fs.writeFileSync(liveAgents, agentsBody, 'utf8')
+    fs.writeFileSync(mirrorAgents, agentsBody, 'utf8')
+    fs.writeFileSync(livePins, pinsBody, 'utf8')
+    fs.writeFileSync(mirrorPins, pinsBody, 'utf8')
+
+    const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+    fs.writeFileSync(
+      path.join(vaultDir, 'manifest.sha256'),
+      `${sha(fs.readFileSync(mirrorAgents))}  AGENTS.md\n${sha(fs.readFileSync(mirrorPins))}  pins_snapshot.json\n`,
+      'utf8',
+    )
+
+    const vCfg = { ...DEFAULT_CONFIG, integritySentinel: true, vaultDir, userName: '伙伴' }
+    assert.equal(checkVaultIntegrity(vCfg, { liveAgentsPath: liveAgents, livePinsPath: livePins }), null)
+
+    fs.writeFileSync(livePins, JSON.stringify({ version: 1, pins: [{ id: 'p00001' }] }) + '\n', 'utf8')
+    const pinsMismatch = checkVaultIntegrity(vCfg, { liveAgentsPath: liveAgents, livePinsPath: livePins })
+    assert.ok(pinsMismatch && pinsMismatch.includes('LIVE:pins.json (!= mirror/pins_snapshot.json)'))
+
+    fs.writeFileSync(livePins, pinsBody, 'utf8')
+    fs.writeFileSync(liveAgents, '# Persona\nmodified\n', 'utf8')
+    const agentsMismatch = checkVaultIntegrity(vCfg, { liveAgentsPath: liveAgents, livePinsPath: livePins })
+    assert.ok(agentsMismatch && agentsMismatch.includes('LIVE:rules/AGENTS.md (!= mirror)'))
+
+    // (C) Strict subagent read-only early-exit on SessionStart & PreInvocation (state.json untouched byte-for-byte)
+    const subStatePath = tempFile('subagent-readonly-state')
+    const subCfgPath = tempFile('subagent-readonly-cfg')
+    fs.writeFileSync(subCfgPath, JSON.stringify({ enabled: true, moodInjection: true, pinRehydration: true, crossWindowNotes: true }), 'utf8')
+    const seeded = createInitialState(Date.now() - 120_000)
+    seeded.lastActiveConversationId = 'main-conv-stay'
+    saveState(seeded, subStatePath)
+    const bytesBefore = fs.readFileSync(subStatePath, 'utf8')
+
+    assert.deepEqual(
+      runHook(SESSION_START_HOOK, { conversationId: 'sub-ro-1', isSubagent: true }, subStatePath, { MOOD_PULSE_CONFIG_PATH: subCfgPath }),
+      {},
+    )
+    assert.deepEqual(
+      runHook(
+        PRE_INVOCATION_HOOK,
+        { conversationId: 'sub-ro-2', parentConversationId: 'main-conv-stay', lastUserInput: '好喜欢你', invocationNum: 1 },
+        subStatePath,
+        { MOOD_PULSE_CONFIG_PATH: subCfgPath },
+      ),
+      {},
+    )
+    const bytesAfter = fs.readFileSync(subStatePath, 'utf8')
+    assert.equal(bytesAfter, bytesBefore, 'Subagent hooks must exit strictly read-only without modifying state.json')
   })
 })

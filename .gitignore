@@ -4,6 +4,8 @@ config.json.tmp.*
 config.local.json
 pins.json
 pins.json.tmp.*
+.rewind-snapshots.json
+.rewind-snapshots.json.tmp.*
 .persona-backups/
 rules/AGENTS.md
 rules/AGENTS.md.tmp.*

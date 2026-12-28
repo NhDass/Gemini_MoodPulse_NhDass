@@ -12,6 +12,7 @@ import {
   BODY_PARTS,
   DIMENSIONS,
   PLUGIN_ROOT,
+  addLedgerEntry,
   addNote,
   addWish,
   advanceTime,
@@ -26,10 +27,13 @@ import {
   getEffectiveBaseline,
   loadState,
   markNotesSeen,
+  normalizeWishKind,
+  removeWish,
   resolveStatePath,
   resolveWish,
   saveState,
   summarizeBody,
+  updateWish,
 } from '../lib/mood.mjs'
 import {
   VALID_PIN_CATEGORIES,
@@ -43,10 +47,12 @@ import {
   getPersonaSummary,
   importPersona,
   readPersona,
+  readPersonaExample,
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
+const SERVER_VERSION = '1.3.0'
 const APP_URI = 'ui://mood-pulse/settings.html'
 const APP_MIME = 'text/html;profile=mcp-app'
 const SETTINGS_HTML_PATH = path.join(PLUGIN_ROOT, 'ui', 'settings.html')
@@ -116,13 +122,15 @@ export const TOOLS = [
   },
   {
     name: 'mood_wish',
-    description: 'Manage future desires and wishes (add, fulfill, drop, or list).',
+    description: 'Manage layered wishes: short (近期心愿, default) and vow (常驻初心). Actions: add, fulfill, drop, list, update, remove.',
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'fulfill', 'drop', 'list'] },
-        text: { type: 'string' },
-        id: { type: 'string' },
+        action: { type: 'string', enum: ['add', 'fulfill', 'drop', 'list', 'update', 'remove'] },
+        text: { type: 'string', description: 'Wish description when action is add or update.' },
+        id: { type: 'string', description: 'Wish id when action is fulfill, drop, update, or remove.' },
+        kind: { type: 'string', enum: ['short', 'vow'], description: 'Wish layer: short (近期心愿, default) or vow (常驻初心).' },
+        status: { type: 'string', enum: ['open', 'fulfilled', 'dropped'], description: 'Optional status when action is update (e.g. reopen).' },
       },
       required: ['action'],
     },
@@ -203,11 +211,11 @@ export const TOOLS = [
   },
   {
     name: 'app_persona_action',
-    description: 'App-only: read, import, or restore backup of rules/AGENTS.md persona rules.',
+    description: 'App-only: read, import, load template example, or restore backup of rules/AGENTS.md persona rules.',
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['get', 'import', 'restore_backup'] },
+        action: { type: 'string', enum: ['get', 'get_example', 'import', 'restore_backup'] },
         content: { type: 'string' },
         mode: { type: 'string', enum: ['replace', 'append'] },
       },
@@ -215,10 +223,28 @@ export const TOOLS = [
     },
     _meta: { ui: { visibility: ['app'] } },
   },
+  {
+    name: 'app_wish_action',
+    description: 'App-only: add, fulfill, reopen, toggle_kind, update, drop, or remove wishes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['add', 'fulfill', 'reopen', 'toggle_kind', 'update', 'drop', 'remove'],
+        },
+        id: { type: 'string' },
+        text: { type: 'string' },
+        kind: { type: 'string', enum: ['short', 'vow'] },
+      },
+      required: ['action'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
 ]
 
-export function formatMoodSummary(state, limitNotes = 5, config = loadConfig()) {
-  const now = state.updatedAt || Date.now()
+export function formatMoodSummary(state, limitNotes = 5, config = loadConfig(), nowOverride) {
+  const now = Number.isFinite(nowOverride) ? nowOverride : (state.updatedAt || Date.now())
   const evaluated = evaluateMood(state, now, config)
   const waitMinutes = state.lastUserAt ? Math.max(0, Math.round((now - state.lastUserAt) / 60_000)) : 0
   const dimView = {}
@@ -226,6 +252,16 @@ export function formatMoodSummary(state, limitNotes = 5, config = loadConfig()) 
     dimView[k] = { label: cfg.label, value: state.values[k], baseline: getEffectiveBaseline(state, k) }
   }
   const n = Math.max(0, Math.min(30, Number.isFinite(limitNotes) ? limitNotes : 5))
+  const allWishes = (state.wishes || []).map((w) => ({
+    ...w,
+    kind: normalizeWishKind(w.kind),
+  }))
+  const openWishes = allWishes.filter((w) => w.status === 'open')
+  const vowWishes = openWishes.filter((w) => w.kind === 'vow')
+  const shortWishes = openWishes.filter((w) => w.kind !== 'vow')
+  const fulfilledWishes = allWishes
+    .filter((w) => w.status === 'fulfilled')
+    .sort((a, b) => (Date.parse(b.resolvedAt || b.createdAt || '') || 0) - (Date.parse(a.resolvedAt || a.createdAt || '') || 0))
   return {
     tier: evaluated.tier,
     line: evaluated.line,
@@ -238,7 +274,10 @@ export function formatMoodSummary(state, limitNotes = 5, config = loadConfig()) 
     inCooldown: (state.cooldownUntil || 0) > now,
     dimensions: dimView,
     body: summarizeBody(state, now, config),
-    openWishes: (state.wishes || []).filter((w) => w.status === 'open'),
+    openWishes,
+    vowWishes,
+    shortWishes,
+    fulfilledWishes,
     notes: n > 0 ? (state.notes || []).slice(-n) : [],
   }
 }
@@ -288,7 +327,9 @@ export function formatCompactReadSummary(state, limitNotes = 3, config = loadCon
     waitMinutes,
     dimensions,
     body,
-    openWishes: (state.wishes || []).filter((w) => w.status === 'open').map((w) => ({ id: w.id, text: w.text })),
+    openWishes: (state.wishes || [])
+      .filter((w) => w.status === 'open')
+      .map((w) => ({ id: w.id, kind: normalizeWishKind(w.kind), text: w.text })),
     notes: n > 0 ? (state.notes || []).slice(-n).map((x) => ({ at: fmtAt(x.at), text: x.text })) : [],
   }
   if ((state.cooldownUntil || 0) > now) out.inCooldown = true
@@ -300,10 +341,18 @@ export function formatCompactMood(state, extra = {}, config = loadConfig()) {
   return { ok: true, tier: evaluated.tier, line: evaluated.line, ...extra }
 }
 
-function buildDashboard(state, config) {
+function buildDashboard(state, config, now = Date.now()) {
+  const summary = {
+    ...formatMoodSummary(state, 15, config, now),
+    ledger: (state.ledger || []).slice(-30),
+  }
   return {
     config,
-    summary: formatMoodSummary(state, 15, config),
+    summary,
+    openWishes: summary.openWishes,
+    vowWishes: summary.vowWishes,
+    shortWishes: summary.shortWishes,
+    fulfilledWishes: summary.fulfilledWishes,
     pins: listPins().pins,
     persona: getPersonaSummary(),
   }
@@ -317,18 +366,32 @@ export function handleToolCall(name, args = {}) {
 
   if (name === 'mood_settings' || name === 'app_get_dashboard') {
     saveState(settled, statePath)
-    return buildDashboard(settled, config)
+    return buildDashboard(settled, config, now)
   }
   if (name === 'app_save_config') {
     const nextConfig = saveConfig(args || {})
-    return buildDashboard(settled, nextConfig)
+    return buildDashboard(settled, nextConfig, now)
   }
   if (name === 'app_body_action') {
     let next = settled
-    if (args.action === 'care') next = applyBodyCare(next, { ratio: args.ratio }, now, config)
-    else if (args.action === 'confess') next = confessAllSecrets(next, now, config)
+    if (args.action === 'care') {
+      const ratio = typeof args.ratio === 'number' && Number.isFinite(args.ratio)
+        ? Math.max(0.05, Math.min(0.6, args.ratio))
+        : 0.2
+      next = applyBodyCare(next, { ratio }, now, config)
+      next = addLedgerEntry(next, {
+        kind: 'care',
+        label: '温柔护理',
+        deltas: {},
+        summary: `手动温柔护理 (-${Math.round(ratio * 100)}%)`,
+        now,
+        config,
+      })
+    } else if (args.action === 'confess') {
+      next = confessAllSecrets(next, now, config)
+    }
     saveState(next, statePath)
-    return buildDashboard(next, config)
+    return buildDashboard(next, config, now)
   }
   if (name === 'app_pin_action') {
     const action = args.action
@@ -354,19 +417,22 @@ export function handleToolCall(name, args = {}) {
     } else {
       throw new Error(`Unsupported app pin action: ${action}`)
     }
-    return buildDashboard(settled, config)
+    return buildDashboard(settled, config, now)
   }
   if (name === 'app_persona_action') {
     const action = args.action
     if (action === 'get') {
       return { persona: readPersona() }
     }
+    if (action === 'get_example') {
+      return { example: readPersonaExample() }
+    }
     if (action === 'import') {
       const res = importPersona({ content: args.content, mode: args.mode || 'replace' }, undefined, undefined, now)
       return {
         ...res,
         persona: readPersona(),
-        dashboard: buildDashboard(settled, config),
+        dashboard: buildDashboard(settled, config, now),
       }
     }
     if (action === 'restore_backup') {
@@ -374,16 +440,73 @@ export function handleToolCall(name, args = {}) {
       return {
         ...res,
         persona: readPersona(),
-        dashboard: buildDashboard(settled, config),
+        dashboard: buildDashboard(settled, config, now),
       }
     }
     throw new Error(`Unsupported persona action: ${action}`)
+  }
+  if (name === 'app_wish_action') {
+    const action = args.action
+    if (action === 'add') {
+      const { state: next, wish } = addWish(settled, {
+        text: args.text,
+        kind: args.kind,
+        now,
+        config,
+        sourceConversationId: settled.lastActiveConversationId,
+      })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'fulfill') {
+      const { state: next, wish } = resolveWish(settled, { id: args.id, status: 'fulfilled', now, config })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'drop') {
+      const { state: next, wish } = resolveWish(settled, { id: args.id, status: 'dropped', now, config })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'reopen') {
+      const { state: next, wish } = updateWish(settled, { id: args.id, status: 'open', now, config })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'toggle_kind') {
+      const existing = (settled.wishes || []).find((w) => w.id === args.id)
+      if (!existing) throw new Error(`Wish not found: ${args.id}`)
+      const targetKind = args.kind !== undefined
+        ? normalizeWishKind(args.kind)
+        : (normalizeWishKind(existing.kind) === 'vow' ? 'short' : 'vow')
+      const { state: next, wish } = updateWish(settled, { id: args.id, kind: targetKind, now, config })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'update') {
+      const { state: next, wish } = updateWish(settled, {
+        id: args.id,
+        text: args.text,
+        kind: args.kind,
+        status: args.status,
+        now,
+        config,
+      })
+      saveState(next, statePath)
+      return { ok: true, wish, dashboard: buildDashboard(next, config, now) }
+    }
+    if (action === 'remove') {
+      const { state: next, removedId } = removeWish(settled, { id: args.id })
+      saveState(next, statePath)
+      return { ok: true, removedId, dashboard: buildDashboard(next, config, now) }
+    }
+    throw new Error(`Unsupported app wish action: ${action}`)
   }
   if (name === 'mood_read') {
     const marked = markNotesSeen(settled, settled.lastActiveConversationId, now)
     saveState(marked, statePath)
     if (args.verbose === true) {
-      return formatMoodSummary(marked, args.limitNotes, config)
+      return formatMoodSummary(marked, args.limitNotes, config, now)
     }
     return formatCompactReadSummary(marked, args.limitNotes, config)
   }
@@ -419,8 +542,35 @@ export function handleToolCall(name, args = {}) {
       }
       if (args.confessSecrets === true) { next = confessAllSecrets(next, now, config); bodyChanged = true }
     }
+    const hasValidDelta = Object.entries(rawDeltas).some(
+      ([k, v]) => Object.hasOwn(DIMENSIONS, k) && typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= 0.005,
+    )
+    if (hasValidDelta || bodyChanged) {
+      const isCareOnly = bodyChanged && Boolean(args.care) && !args.bodyLog && !args.selfAction
+      const ledgerKind = bodyChanged ? (isCareOnly ? 'care' : 'body') : 'pulse'
+      const ledgerLabel = ledgerKind === 'care'
+        ? '温柔护理'
+        : (ledgerKind === 'body' ? '状态结算' : '心绪波动')
+      let ledgerSummary = String(args.reason || '').trim()
+      if (!ledgerSummary && bodyChanged) {
+        if (args.selfAction?.text) ledgerSummary = String(args.selfAction.text).trim()
+        else if (args.selfAction?.type) ledgerSummary = `自主状态：${args.selfAction.type}`
+        else if (isCareOnly) ledgerSummary = '温柔护理舒缓'
+        else if (args.bodyLog?.released) ledgerSummary = '共同释放结算'
+        else if (args.bodyLog) ledgerSummary = '状态恢复更新'
+        else if (args.confessSecrets === true) ledgerSummary = '确认待告知记录'
+      }
+      next = addLedgerEntry(next, {
+        kind: ledgerKind,
+        label: ledgerLabel,
+        deltas: rawDeltas,
+        summary: ledgerSummary,
+        now,
+        config,
+      })
+    }
     saveState(next, statePath)
-    if (!config.compactReceipts) return { ok: true, maxDelta: applied.maxDelta, ...formatMoodSummary(next, 5, config) }
+    if (!config.compactReceipts) return { ok: true, maxDelta: applied.maxDelta, ...formatMoodSummary(next, 5, config, now) }
     const changed = {}
     for (const k of Object.keys(rawDeltas)) {
       if (k in DIMENSIONS) changed[k] = next.values[k]
@@ -445,22 +595,51 @@ export function handleToolCall(name, args = {}) {
     if (!text) throw new Error('Missing non-empty text')
     const next = addNote(settled, text, now, config)
     saveState(next, statePath)
-    if (!config.compactReceipts) return { ok: true, ...formatMoodSummary(next, 5, config) }
+    if (!config.compactReceipts) return { ok: true, ...formatMoodSummary(next, 5, config, now) }
     return formatCompactMood(next, { noteCount: (next.notes || []).length }, config)
   }
   if (name === 'mood_wish') {
-    if (args.action === 'list') return { wishes: settled.wishes || [] }
+    if (args.action === 'list') {
+      return {
+        wishes: (settled.wishes || []).map((w) => ({ ...w, kind: normalizeWishKind(w.kind) })),
+      }
+    }
     if (args.action === 'add') {
-      const { state: next, wish } = addWish(settled, args.text, now, config)
+      const { state: next, wish } = addWish(settled, {
+        text: args.text,
+        kind: args.kind,
+        now,
+        config,
+        sourceConversationId: settled.lastActiveConversationId,
+      })
       saveState(next, statePath)
-      if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config) }
+      if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config, now) }
       return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
     }
     if (args.action === 'fulfill' || args.action === 'drop') {
       const { state: next, wish } = resolveWish(settled, { id: args.id, status: args.action === 'fulfill' ? 'fulfilled' : 'dropped', now, config })
       saveState(next, statePath)
-      if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config) }
+      if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config, now) }
       return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
+    }
+    if (args.action === 'update') {
+      const { state: next, wish } = updateWish(settled, {
+        id: args.id,
+        text: args.text,
+        kind: args.kind,
+        status: args.status,
+        now,
+        config,
+      })
+      saveState(next, statePath)
+      if (!config.compactReceipts) return { ok: true, wish, ...formatMoodSummary(next, 5, config, now) }
+      return formatCompactMood(next, { wish, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
+    }
+    if (args.action === 'remove') {
+      const { state: next, removedId } = removeWish(settled, { id: args.id })
+      saveState(next, statePath)
+      if (!config.compactReceipts) return { ok: true, removedId, ...formatMoodSummary(next, 5, config, now) }
+      return formatCompactMood(next, { removedId, openWishCount: (next.wishes || []).filter((w) => w.status === 'open').length }, config)
     }
     throw new Error(`Unsupported wish action: ${args.action}`)
   }
@@ -534,7 +713,7 @@ async function main() {
       if (method === 'initialize') {
         sendJsonRpc({
           jsonrpc: '2.0', id,
-          result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: { listChanged: true }, resources: {} }, serverInfo: { name: 'mood-pulse', version: '1.2.0' } },
+          result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: { listChanged: true }, resources: {} }, serverInfo: { name: 'mood-pulse', version: SERVER_VERSION } },
         })
       } else if (method === 'ping') {
         sendJsonRpc({ jsonrpc: '2.0', id, result: {} })

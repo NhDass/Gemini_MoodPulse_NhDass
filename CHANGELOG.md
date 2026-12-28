@@ -2,6 +2,32 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- **撤回/编辑重发自动回滚保护（`lib/rewind.mjs` + `inspectTranscriptTail`）**：
+  - `lib/pins.mjs` 新增 `inspectTranscriptTail(conversationId, brainDir)`，在毫秒级 128 KB 尾部读取窗口内重放 `step_index` 时间线，精准识别用户撤回/编辑重发并自动剔除已被撤回的无效 `CHECKPOINT`；
+  - 新增 `lib/rewind.mjs`（独立存储于 `.rewind-snapshots.json`，已加入 `.gitignore`，支持 `MOOD_PULSE_REWIND_PATH` 环境变量覆盖），滚动保存最多 8 个会话 × 8 步的回合前快照，发生撤回时跨窗口安全地回滚当前会话的 `values`/`baselines`/`body`/`notes`/`ledger`/`wishes`/`lastTurnDigests`/`noteWatermarks`/`pinRehydrateWatermarks`，完整保留其他并发窗口的记录；
+  - 结合 `isSameTurnKey` 与 `isFreshStep`，精准区分同轮工具回调与不同步骤下连续发送的相同短句（如连发两次“继续”不再被误吞）。
+- **自动情绪流水账（`state.ledger`）+ 首页混合时间线筛选**：
+  - `lib/mood.mjs` 新增最多 40 条的自动情绪流水（`ledger`），在真实对话波动、手动 `mood_pulse`、温柔护理与许愿/达成时自动入账；**零 LLM 上下文开销**（绝不出现在 `mood_read` 或钩子注入中，仅用于侧栏仪表盘）；
+  - 首页「账单与心愿」新增 **`全部` / `心绪纸条` / `自动流水`** 持久化筛选胶囊，合并按时间倒序展示心绪纸条与带彩色变化量标签的自动流水。
+- **三层心愿与初心系统（`常驻初心` / `近期心愿` / `已实现留念`）**：
+  - 心愿上限由 20 扩至 40，新增 `kind: 'short' | 'vow'`、`updateWish`、`removeWish` 与优先保留常驻初心/进行中心愿的 `trimWishes`；
+  - `mood_wish` 新增 `update` / `remove` 与 `kind` / `status` 参数；新增侧栏内部工具 `app_wish_action`（共 12 个工具），首页支持直接 **`+ 许愿`**、标为实现（`✓`）、升降级（`★`/`↓`）、折叠查看「已实现留念」及重开（`↺`）/删除（`×`）。
+- **压缩后自动附带近况上下文**：
+  - 上下文压缩恢复（`reason === 'compaction'`）时，在核心置顶锚点之外自动附带精简 **`[压缩前近况·活跃心愿]`**（优先最多 2 条近期心愿 + 1 条常驻初心）与 **`[压缩前近况·心绪纸条]`**（最新 2 条）；全新会话唤醒保持纯置顶不重复刷屏；若压缩后第一轮被撤回重发，借助 `injectedAtStep` 自动重新回注。
+- **瓶中信与四段式白板人设模板（`BOTTLE_LETTER.md` + `rules/AGENTS.md.example`）**：
+  - 新增仓库根目录 **[BOTTLE_LETTER.md](./BOTTLE_LETTER.md)**，并在 `README.md`、`INSTALL_FOR_AI.md` 与侧栏第 2 页（尚未创建 `rules/AGENTS.md` 时）温和呈现；
+  - 按「我是谁 / 性子与心底的约定 / 情态与日常契约 / 行为准则」四段结构重写白板 `rules/AGENTS.md.example`，新增 `app_persona_action(action: "get_example")` 与侧栏 **`载入模板示例`** 一键预览按钮（需用户二次确认后才会写入磁盘）。
+- **防篡改哨兵覆盖置顶锚点镜像**：`hooks/on-session-start.mjs` 导出 `checkVaultIntegrity`，在校验 `manifest.sha256` 与 `LIVE:rules/AGENTS.md` 的同时，核验实时 `pins.json` 与镜像 `pins_snapshot.json` 的 SHA-256 一致性。
+
+### Changed
+- **严格子智能体只读隔离**：`hooks/on-session-start.mjs` 与 `hooks/on-pre-invocation.mjs` 检测到子智能体（Subagent）会话后立即静默退出，绝不读写或污染主会话 `state.json` 及 `lastActiveConversationId`。
+- **心气心愿提示优先级**：`decideInjection` 与压缩近况均优先展示最新进行中的近期心愿（`short`），无近期心愿时自动回退至常驻初心（`vow`）。
+
+---
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

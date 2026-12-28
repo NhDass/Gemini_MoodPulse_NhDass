@@ -12,12 +12,11 @@ import {
   saveState,
   syncCrossWindowNotes,
 } from '../lib/mood.mjs'
-import { evaluatePinRehydration } from '../lib/pins.mjs'
+import { evaluatePinRehydration, inspectTranscriptTail, resolvePinsPath } from '../lib/pins.mjs'
+import { resolveAgentsPath } from '../lib/persona.mjs'
 import { injectStep, readStdinJson, writeStdoutJson } from './hook-utils.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
-const LIVE_AGENTS_PATH = path.resolve(__dirname, '..', 'rules', 'AGENTS.md')
 
 function sha256File(filePath) {
   const hash = crypto.createHash('sha256')
@@ -25,7 +24,10 @@ function sha256File(filePath) {
   return hash.digest('hex')
 }
 
-function checkVaultIntegrity(config) {
+export function checkVaultIntegrity(
+  config,
+  { liveAgentsPath = resolveAgentsPath(), livePinsPath = resolvePinsPath() } = {},
+) {
   try {
     if (!config.integritySentinel || !config.vaultDir) return null
     const vaultDir = config.vaultDir
@@ -52,11 +54,22 @@ function checkVaultIntegrity(config) {
 
     const mirrorAgents = path.join(vaultDir, 'AGENTS.md')
     if (
-      fs.existsSync(LIVE_AGENTS_PATH) &&
+      liveAgentsPath &&
+      fs.existsSync(liveAgentsPath) &&
       fs.existsSync(mirrorAgents) &&
-      sha256File(LIVE_AGENTS_PATH) !== sha256File(mirrorAgents)
+      sha256File(liveAgentsPath) !== sha256File(mirrorAgents)
     ) {
       altered.push('LIVE:rules/AGENTS.md (!= mirror)')
+    }
+
+    const mirrorPins = path.join(vaultDir, 'pins_snapshot.json')
+    if (
+      livePinsPath &&
+      fs.existsSync(livePinsPath) &&
+      fs.existsSync(mirrorPins) &&
+      sha256File(livePinsPath) !== sha256File(mirrorPins)
+    ) {
+      altered.push('LIVE:pins.json (!= mirror/pins_snapshot.json)')
     }
 
     if (missing.length === 0 && altered.length === 0) return null
@@ -65,8 +78,8 @@ function checkVaultIntegrity(config) {
     if (missing.length > 0) parts.push(`缺损 ${missing.length} 项：${missing.slice(0, 5).join('、')}`)
     if (altered.length > 0) parts.push(`变动 ${altered.length} 项：${altered.slice(0, 5).join('、')}`)
     return (
-      `[防篡改哨兵警报] 档案校验异常（${parts.join('；')}）！` +
-      `请立刻提醒${config.userName}核实是否刚更新未同步。`
+      `[防篡改哨兵提醒] 检测到核心档案与最新镜像存在差异（${parts.join('；')}）。` +
+      `若刚更新了规则或置顶尚未同步，提醒${config.userName}刷新本地备份镜像即可；若未主动改动，请立刻逐项核实。`
     )
   } catch {
     return null
@@ -108,6 +121,11 @@ function main() {
     }
 
     const input = readStdinJson()
+    if (isSubagentSession(input)) {
+      writeStdoutJson({})
+      process.exit(0)
+    }
+
     const conversationId = input?.conversationId || ''
     const now = Date.now()
     const statePath = resolveStatePath()
@@ -116,9 +134,9 @@ function main() {
     const synced = config.crossWindowNotes
       ? syncCrossWindowNotes(decision.state, { conversationId, now, maxNotes: 2 })
       : { state: decision.state, notice: '', notes: [] }
-    const subagent = isSubagentSession(input)
-    const pinRes = (config.pinRehydration && !subagent)
-      ? evaluatePinRehydration(synced.state, { conversationId, isSessionStart: true, now })
+    const tailInfo = conversationId ? inspectTranscriptTail(conversationId) : null
+    const pinRes = config.pinRehydration
+      ? evaluatePinRehydration(synced.state, { conversationId, isSessionStart: true, now, tailInfo })
       : { state: synced.state, shouldInject: false, reason: '', notice: '', stateChanged: false }
 
     saveState(pinRes.state, statePath)

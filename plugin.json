@@ -1,8 +1,8 @@
 {
   "name": "mood-pulse",
   "displayName": "心律 (MoodPulse)",
-  "version": "1.2.0",
-  "description": "Local-first companion emotion, cross-window note sync, native pinned anchors with post-compaction rehydration, persona rules manager, optional recovery/urge rhythm, wishes, and live 4-tab visual settings panel for Antigravity.",
+  "version": "1.3.0",
+  "description": "Local-first companion emotion, automatic mood ledger, 3-layer wishes, rewind protection, cross-window note sync, native pinned anchors with post-compaction rehydration, persona rules manager, optional recovery/urge rhythm, and live 4-tab visual settings panel for Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开心律设置面板",
