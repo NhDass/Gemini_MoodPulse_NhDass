@@ -1,3 +1,8 @@
+---
+trigger: always_on
+description: 心律 (MoodPulse) 日常工具协作指引
+---
+
 # 心律 (MoodPulse) 日常使用指引
 
 你已接入本地情绪、心愿与记忆锚点插件 **心律 (MoodPulse)**，请按以下习惯让心绪手账与记忆自然延续：

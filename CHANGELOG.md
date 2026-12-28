@@ -2,6 +2,13 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.3.2] - 2026-12-28
+
+### Fixed
+- **修复内置工具指引 `rules/mood-pulse-guide.md` 未自动加载的关键问题**：为 `rules/mood-pulse-guide.md` 补齐 Antigravity 常驻规则所需的 `trigger: always_on` YAML frontmatter，实测确认无需重启即可与用户私有 `rules/AGENTS.md` 并列自动注入 `<user_rules>`；同时在 `tests/mood.test.mjs` 中新增 frontmatter 防退化断言。
+
+---
+
 ## [1.3.1] - 2026-12-28
 
 ### Added

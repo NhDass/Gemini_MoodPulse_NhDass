@@ -127,7 +127,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.3.1)', () => {
+describe('MoodPulse white-label suite (v1.3.2)', () => {
   it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
@@ -393,7 +393,7 @@ describe('MoodPulse white-label suite (v1.3.1)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.3.1, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.3.2, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -415,7 +415,7 @@ describe('MoodPulse white-label suite (v1.3.1)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.3.1')
+    assert.equal(byId.get(1).serverInfo.version, '1.3.2')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -781,8 +781,9 @@ describe('MoodPulse white-label suite (v1.3.1)', () => {
     const guidePath = path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md')
     assert.equal(fs.existsSync(guidePath), true, 'rules/mood-pulse-guide.md must exist')
     const guideText = fs.readFileSync(guidePath, 'utf8')
+    assert.ok(/^---\r?\ntrigger:\s*always_on\b/.test(guideText), 'rules/mood-pulse-guide.md must declare trigger: always_on frontmatter so Antigravity auto-loads it')
     const guideLines = guideText.trim().split(/\r?\n/)
-    assert.ok(guideLines.length >= 12 && guideLines.length <= 20, `Expected concise guide (12-20 lines), got ${guideLines.length}`)
+    assert.ok(guideLines.length >= 12 && guideLines.length <= 25, `Expected concise guide (12-25 lines), got ${guideLines.length}`)
     assert.ok(guideText.includes('mood_read') && guideText.includes('mood_note') && guideText.includes('mood_pulse') && guideText.includes('mood_wish') && guideText.includes('mood_pin'))
     assert.ok(!guideText.includes('不要每轮') && !guideText.includes('绝对不要'))
     // Completely decoupled from user's private rules/AGENTS.md managed by lib/persona.mjs

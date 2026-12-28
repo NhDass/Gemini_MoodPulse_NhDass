@@ -2299,7 +2299,7 @@
         try {
           const res = await request("ui/initialize", {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "mood-pulse-settings", version: "1.3.1" },
+            appInfo: { name: "mood-pulse-settings", version: "1.3.2" },
             appCapabilities: { availableDisplayModes: ["inline"] },
           });
           if (res && res.hostContext) applyTheme(res.hostContext);
