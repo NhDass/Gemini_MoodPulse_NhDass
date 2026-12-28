@@ -9,6 +9,7 @@
   "showBodyPanel": false,
   "compactReceipts": true,
   "pinRehydration": true,
+  "wishReminder": true,
   "integritySentinel": false,
   "vaultDir": "",
   "selfName": "",

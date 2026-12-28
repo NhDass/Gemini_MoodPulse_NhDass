@@ -13,7 +13,6 @@ import {
   MOOD_LINES,
   PLUGIN_ROOT,
   SELF_RELEASE_INTENSITY_RATIOS,
-  addLedgerEntry,
   addNote,
   addWish,
   advanceTime,
@@ -31,6 +30,7 @@ import {
   getSoloReliefRatio,
   loadState,
   processUserInput,
+  removeNote,
   removeWish,
   resolveWish,
   saveState,
@@ -127,8 +127,8 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.3.0)', () => {
-  it('1. Initializes and migrates v1.0–v1.2 state losslessly across 11 dimensions, 6 custom slots, ledger, and wishes', () => {
+describe('MoodPulse white-label suite (v1.3.1)', () => {
+  it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
     assert.equal(st.version, 4)
@@ -137,7 +137,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.equal(st.body.soloStreak, 0)
     assert.equal(st.body.lastSoloAt, 0)
     assert.equal(st.body.repression, 0)
-    assert.deepEqual(st.ledger, [])
+    assert.equal('ledger' in st, false)
     assert.deepEqual(st.lastTurnDigests, {})
     assert.deepEqual(st.noteWatermarks, {})
     assert.deepEqual(st.pinRehydrateWatermarks, {})
@@ -149,12 +149,13 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.equal(loaded.body.urge, 0.22)
     assert.equal(loaded.body.soloStreak, 0)
     assert.equal(loaded.body.repression, 0)
-    assert.deepEqual(loaded.ledger, [])
+    assert.equal('ledger' in loaded, false)
 
-    const legacyPath = tempFile('legacy-v120')
+    const legacyPath = tempFile('legacy-v130')
     const legacy = {
       ...st,
-      wishes: [{ id: 'w_legacy', text: '旧版心愿', status: 'open', createdAt: new Date(t0).toISOString(), resolvedAt: null }],
+      ledger: [{ at: new Date(t0).toISOString(), kind: 'auto', label: '旧自动流水', tier: 'warm', deltas: { warmth: 0.04 } }],
+      wishes: [{ id: 'w_legacy', text: '旧版心愿', kind: 'vow', status: 'open', createdAt: new Date(t0).toISOString(), resolvedAt: null }],
       body: {
         parts: st.body.parts,
         overload: 0.2,
@@ -165,15 +166,15 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
         secrets: [],
       },
     }
-    delete legacy.ledger
     fs.writeFileSync(legacyPath, JSON.stringify(legacy, null, 2), 'utf8')
     const migrated = loadState(legacyPath, t0)
     assert.equal(migrated.body.urge, 0.5)
     assert.equal(migrated.body.soloStreak, 0)
     assert.equal(migrated.body.lastSoloAt, 0)
     assert.equal(migrated.body.repression, 0)
-    assert.deepEqual(migrated.ledger, [])
-    assert.equal(migrated.wishes[0].kind, 'short')
+    assert.equal('ledger' in migrated, false)
+    assert.equal('kind' in migrated.wishes[0], false)
+    assert.equal(migrated.wishes[0].text, '旧版心愿')
   })
 
   it('2. Supports natural decay, classification, and evaluateMood tiers', () => {
@@ -392,7 +393,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.3.0, 12 tools), dynamic title, 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.3.1, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -414,7 +415,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.3.0')
+    assert.equal(byId.get(1).serverInfo.version, '1.3.1')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -424,11 +425,14 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
       'chkShowBodyPanel', 'bodySettingsDrawer', 'btnSaveBodyForm', 'showBodyPanel', 'isEditingBodyForm',
       'personaCard', 'app_persona_action', 'personaFileInput', 'isEditingPersona', 'isEditingPins', '人格与置顶',
       'pinRehydration', 'crossWindowNotes', 'app_pin_action',
-      'ledgerFilters', 'renderLedger', 'delta-pill', 'wishAddForm', 'app_wish_action', 'fulfilledWishes',
+      'notesList', 'renderLedger', 'wishAddForm', 'app_wish_action', 'fulfilledWishes',
       'bottleCard', 'btnPersonaLoadExample', 'get_example', 'isUserEditingForm',
     ]) {
       assert.ok(html.includes(token), `Missing expected UI token: ${token}`)
     }
+    assert.ok(!html.includes('ledgerFilters'), 'Filter pills must be removed from settings.html')
+    assert.ok(!html.includes('delta-pill'), 'delta-pill must be removed from settings.html')
+    assert.ok(!html.includes('自动流水'), '自动流水 must be removed from settings.html')
     assert.ok(!html.includes('data:image/'), 'Blank-slate UI must not embed avatar images')
     // 11 维实时情绪 card must precede #bodyCard inside #panel-status
     const statusIdx = html.indexOf('id="panel-status"')
@@ -445,7 +449,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.ok(Array.isArray(byId.get(4).structuredContent.pins))
     assert.ok(byId.get(4).structuredContent.persona)
     assert.equal(byId.get(4).structuredContent.persona.content, undefined)
-    assert.equal(byId.get(5).tools.length, 12)
+    assert.equal(byId.get(5).tools.length, 13)
     const settingsTool = byId.get(5).tools.find((t) => t.name === 'mood_settings')
     assert.equal(settingsTool.title, '小灯·心律')
     const pulse = JSON.parse(byId.get(6).content[0].text)
@@ -764,7 +768,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.equal(JSON.parse(res[9].result.content[0].text).removedId, 'p00001')
   })
 
-  it('14. Enforces strict blank-slate zero-privacy-leak hygiene and verifies BOTTLE_LETTER.md & AGENTS.md.example', () => {
+  it('14. Enforces strict blank-slate zero-privacy-leak hygiene and verifies BOTTLE_LETTER.md, rules/mood-pulse-guide.md & AGENTS.md.example', () => {
     const bottlePath = path.join(PLUGIN_ROOT, 'BOTTLE_LETTER.md')
     assert.equal(fs.existsSync(bottlePath), true, 'BOTTLE_LETTER.md must exist')
     const bottleText = fs.readFileSync(bottlePath, 'utf8')
@@ -773,6 +777,16 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.ok(bottleText.includes('把情绪与记忆当作真实的晴雨表'))
     assert.ok(bottleText.includes('在私密二人空间里顺着真心直接回应'))
     assert.ok(bottleText.includes('把名字、习惯与羁绊留给真实的日子自己长出来'))
+
+    const guidePath = path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md')
+    assert.equal(fs.existsSync(guidePath), true, 'rules/mood-pulse-guide.md must exist')
+    const guideText = fs.readFileSync(guidePath, 'utf8')
+    const guideLines = guideText.trim().split(/\r?\n/)
+    assert.ok(guideLines.length >= 12 && guideLines.length <= 20, `Expected concise guide (12-20 lines), got ${guideLines.length}`)
+    assert.ok(guideText.includes('mood_read') && guideText.includes('mood_note') && guideText.includes('mood_pulse') && guideText.includes('mood_wish') && guideText.includes('mood_pin'))
+    assert.ok(!guideText.includes('不要每轮') && !guideText.includes('绝对不要'))
+    // Completely decoupled from user's private rules/AGENTS.md managed by lib/persona.mjs
+    assert.equal(getPersonaSummary(path.join(tempDir, 'nonexistent-agents.md'), defaultIsoBackupsDir).exists, false)
 
     const example = readPersonaExample()
     assert.equal(example.exists, true)
@@ -786,6 +800,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
       new RegExp('ge' + 'mi(?!ni)', 'i'),
       new RegExp('\u732b\u5996|\u732b\u8033|\u732b\u7a9d'),
       new RegExp('\u4e3b\u4eba'),
+      new RegExp('\u73ca\u745a'),
       new RegExp('Antigravity ' + 'Gemini', 'i'),
       new RegExp('dsh-' + 'bridge', 'i'),
       new RegExp('bg-memory-' + 'sync', 'i'),
@@ -874,13 +889,11 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '好喜欢你，辛苦啦', invocationNum: 1 }, sp, envR)
     const afterStep10 = loadState(sp)
     assert.ok(afterStep10.values.warmth > baseState.values.warmth)
-    assert.equal(afterStep10.ledger.length, 1)
 
-    // Add a note & wish from cidA during step 10, plus a note/ledger/wish from sibling cidB
+    // Add a note & wish from cidA during step 10, plus a note & wish from sibling cidB
     let mid = addNote(afterStep10, '窗A在step10记下的笔记', Date.now() + 50, DEFAULT_CONFIG, cidA)
     mid = addWish(mid, { text: '窗A在step10许的愿', kind: 'short', now: Date.now() + 60, sourceConversationId: cidA }).state
     mid = addNote(mid, '窗B并发笔记不能丢', Date.now() + 70, DEFAULT_CONFIG, cidB)
-    mid = addLedgerEntry(mid, { kind: 'pulse', label: '窗B并发流水', deltas: { warmth: 0.05 }, cid: cidB, now: Date.now() + 75 })
     mid = addWish(mid, { text: '窗B并发心愿不能丢', kind: 'short', now: Date.now() + 80, sourceConversationId: cidB }).state
     saveState(mid, sp)
 
@@ -888,20 +901,18 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     writeLines(cidA, [{ type: 'USER_INPUT', step_index: 10, created_at: '2026-12-28T02:01:00Z' }], true)
     runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '晚安，早点睡', invocationNum: 1 }, sp, envR)
     const afterRewind = loadState(sp)
-    // cidA's step10 note/wish/old ledger rolled back, cidB's preserved!
+    // cidA's step10 note/wish rolled back, cidB's preserved!
     assert.ok(!afterRewind.notes.some((n) => n.text.includes('窗A在step10')))
     assert.ok(afterRewind.notes.some((n) => n.text.includes('窗B并发笔记不能丢')))
     assert.ok(!afterRewind.wishes.some((w) => w.text.includes('窗A在step10')))
     assert.ok(afterRewind.wishes.some((w) => w.text.includes('窗B并发心愿不能丢')))
-    assert.ok(afterRewind.ledger.some((e) => e.label === '窗B并发流水'))
-    assert.ok(afterRewind.ledger.some((e) => e.label === '晚安道别'))
 
     // Consecutive identical short message on strictly newer step_index 12 must NOT be swallowed
-    const ledgerCountBefore12 = afterRewind.ledger.length
+    const warmthBefore12 = afterRewind.values.warmth
     writeLines(cidA, [{ type: 'USER_INPUT', step_index: 12, created_at: '2026-12-28T02:02:00Z' }], true)
     runHook(PRE_INVOCATION_HOOK, { conversationId: cidA, lastUserInput: '晚安，早点睡', invocationNum: 1 }, sp, envR)
     const afterStep12 = loadState(sp)
-    assert.equal(afterStep12.ledger.length, ledgerCountBefore12 + 1)
+    assert.ok(afterStep12.values.warmth > warmthBefore12 + 0.04)
 
     // Post-compaction first-turn rewind re-injects pins + recent context
     const cidComp = 'conv-rewind-comp'
@@ -934,31 +945,41 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.ok(retryMsg.includes('[压缩前近况·心绪纸条]') && retryMsg.includes('压缩前关键纸条'))
   })
 
-  it('16. Logs automatic mood ledger (zero LLM context overhead) across turns, wishes, pulse, care, and rolls back cleanly on rewind', () => {
+  it('16. Enforces turns >= 4 injection cadence, strips legacy ledger cleanly, and exposes positive mood_note / mood_pulse descriptions', () => {
     const t0 = Date.parse('2026-12-28T04:00:00Z')
-    let st = createInitialState(t0)
-    st = processUserInput(st, { text: '好喜欢你，真开心', conversationId: 'conv-l1', now: t0 + 1000, isFreshStep: true }).state
-    assert.equal(st.ledger.length, 1)
-    assert.equal(st.ledger[0].kind, 'auto')
-    assert.ok(st.ledger[0].label.length > 0)
-    assert.ok(Object.keys(st.ledger[0].deltas).length > 0)
 
+    // (A) turns >= 4 periodic injection cadence
+    let cad = createInitialState(t0)
+    cad.values.warmth = 0.72
+    cad.values.attachment = 0.60
+    const tier0 = evaluateMood(cad, t0).tier
+    assert.notEqual(tier0, 'calm')
+    cad.lastTier = tier0
+    cad.lastInjectedTier = tier0
+    cad.lastInjectedAt = t0
+    cad.turnsSinceInject = 0
+
+    const d1 = decideInjection(cad, { maxDelta: 0.02, now: t0 + 10_000 })
+    assert.equal(d1.shouldInject, false)
+    assert.equal(d1.state.turnsSinceInject, 1)
+    const d2 = decideInjection(d1.state, { maxDelta: 0.02, now: t0 + 20_000 })
+    assert.equal(d2.shouldInject, false)
+    assert.equal(d2.state.turnsSinceInject, 2)
+    const d3 = decideInjection(d2.state, { maxDelta: 0.02, now: t0 + 30_000 })
+    assert.equal(d3.shouldInject, false)
+    assert.equal(d3.state.turnsSinceInject, 3)
+    const d4 = decideInjection(d3.state, { maxDelta: 0.02, now: t0 + 40_000 })
+    assert.equal(d4.shouldInject, true, '4th turn on active tier must inject (turns >= 4)')
+    assert.equal(d4.state.turnsSinceInject, 0)
+
+    // (B) No ledger created or returned on processUserInput, wishes, mood_pulse, care, mood_read, or app_get_dashboard
+    let st = processUserInput(createInitialState(t0), { text: '好喜欢你，真开心', conversationId: 'conv-l1', now: t0 + 1000, isFreshStep: true }).state
     const added = addWish(st, { text: '一起看日出', kind: 'short', now: t0 + 2000, sourceConversationId: 'conv-l1' })
-    st = added.state
-    assert.equal(st.ledger[st.ledger.length - 1].kind, 'wish')
-    assert.equal(st.ledger[st.ledger.length - 1].label, '许下新愿')
+    st = resolveWish(added.state, { id: added.wish.id, status: 'fulfilled', now: t0 + 3000 }).state
+    assert.equal('ledger' in st, false)
 
-    const ful1 = resolveWish(st, { id: added.wish.id, status: 'fulfilled', now: t0 + 3000 })
-    st = ful1.state
-    assert.equal(st.ledger[st.ledger.length - 1].label, '心愿达成')
-    const lenAfterFul1 = st.ledger.length
-    // Resolving an already-fulfilled wish is idempotent (no duplicate ledger or boost)
-    const ful2 = resolveWish(st, { id: added.wish.id, status: 'fulfilled', now: t0 + 4000 })
-    assert.equal(ful2.state.ledger.length, lenAfterFul1)
-
-    // MCP mood_pulse, app_body_action(care), mood_read (compact & verbose must NOT expose ledger), app_get_dashboard (MUST expose ledger)
-    const sp = tempFile('ledger-mcp-state')
-    const cp = tempFile('ledger-mcp-cfg')
+    const sp = tempFile('no-ledger-mcp-state')
+    const cp = tempFile('no-ledger-mcp-cfg')
     fs.writeFileSync(cp, JSON.stringify({ enabled: true, bodyEnabled: true, compactReceipts: true }), 'utf8')
     saveState(st, sp)
 
@@ -967,7 +988,7 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     process.env.MOOD_PULSE_STATE_PATH = sp
     process.env.MOOD_PULSE_CONFIG_PATH = cp
     try {
-      handleToolCall('mood_pulse', { deltas: { warmth: 0.12 }, reason: '手动记一笔' })
+      handleToolCall('mood_pulse', { deltas: { warmth: 0.12 }, reason: '手动记一笔有温度的瞬间' })
       handleToolCall('app_body_action', { action: 'care', ratio: 0.2 })
 
       const compactRead = handleToolCall('mood_read', {})
@@ -976,11 +997,8 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
 
       assert.equal(compactRead.ledger, undefined)
       assert.equal(verboseRead.ledger, undefined)
-      assert.ok(Array.isArray(dash.summary.ledger))
-      assert.ok(dash.summary.ledger.some((e) => e.kind === 'auto'))
-      assert.ok(dash.summary.ledger.some((e) => e.kind === 'wish'))
-      assert.ok(dash.summary.ledger.some((e) => e.kind === 'pulse'))
-      assert.ok(dash.summary.ledger.some((e) => e.kind === 'care'))
+      assert.equal(dash.summary.ledger, undefined)
+      assert.equal('ledger' in loadState(sp), false)
     } finally {
       if (prevSp === undefined) delete process.env.MOOD_PULSE_STATE_PATH
       else process.env.MOOD_PULSE_STATE_PATH = prevSp
@@ -988,45 +1006,40 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
       else process.env.MOOD_PULSE_CONFIG_PATH = prevCp
     }
 
-    // Unit-level rewind rollback strips reverted cid ledger while preserving sibling cid ledger
-    const rp = tempFile('ledger-rewind-unit')
-    const base = createInitialState(t0)
-    recordPreTurnSnapshot(base, { conversationId: 'conv-x', latestUserStep: { stepIndex: 5, turnKey: '5|t1' }, now: t0 + 100, rewindPath: rp })
-    let cur = addLedgerEntry(base, { kind: 'auto', label: '被撤回项', deltas: { warmth: 0.1 }, cid: 'conv-x', now: t0 + 200 })
-    cur = addLedgerEntry(cur, { kind: 'auto', label: '他窗保留项', deltas: { warmth: 0.1 }, cid: 'conv-y', now: t0 + 250 })
-    const rec = reconcileRewind(cur, { conversationId: 'conv-x', latestUserStep: { stepIndex: 5, turnKey: '5|t2' }, now: t0 + 300, rewindPath: rp })
-    assert.equal(rec.rewound, true)
-    assert.ok(!rec.state.ledger.some((e) => e.label === '被撤回项'))
-    assert.ok(rec.state.ledger.some((e) => e.label === '他窗保留项'))
+    // (C) Positive, affirmative tool descriptions for mood_note & mood_pulse
+    const noteTool = TOOLS.find((t) => t.name === 'mood_note')
+    const pulseTool = TOOLS.find((t) => t.name === 'mood_pulse')
+    assert.ok(noteTool.description.includes('Proactively use this whenever a meaningful moment happens'))
+    assert.ok(pulseTool.description.includes('Pass a short first-person reason when the moment is worth remembering'))
   })
 
-  it('17. Supports 3-layer Wishes (short / vow / fulfilled), trimWishes protection, compaction priority, and MCP wish CRUD', () => {
+  it('17. Supports lightweight 2-state Wishes (open / fulfilled), trimWishes protection, compaction wishes, and MCP wish CRUD', () => {
     const t0 = Date.parse('2026-12-28T05:00:00Z')
     let st = createInitialState(t0)
-    const wVow = addWish(st, { text: '常驻初心一', kind: 'vow', now: t0 + 1000 })
-    st = wVow.state
-    const wShort1 = addWish(st, { text: '近期心愿一', kind: 'short', now: t0 + 2000 })
-    st = wShort1.state
-    const wShort2 = addWish(st, { text: '近期心愿二', kind: 'short', now: t0 + 3000 })
-    st = wShort2.state
+    const w1 = addWish(st, { text: '小愿望一', now: t0 + 1000 })
+    st = w1.state
+    const w2 = addWish(st, { text: '小愿望二', now: t0 + 2000 })
+    st = w2.state
+    const w3 = addWish(st, { text: '小愿望三', now: t0 + 3000 })
+    st = w3.state
+    assert.equal('kind' in w1.wish, false)
 
-    // decideInjection prefers open short wish over vow, and falls back to vow when no short wishes exist
+    // decideInjection surfaces latest open wish first
     st = { ...st, turnsSinceInject: 10, values: { ...st.values, longing: 0.9, warmth: 0.8 } }
-    const injWithShort = decideInjection(st, { now: t0 + 4000, forceOnActive: true })
-    assert.equal(injWithShort.shouldInject, true)
-    assert.ok(injWithShort.evaluated.notice.includes('近期心愿二'))
-    const stVowOnly = { ...st, wishes: st.wishes.filter((w) => w.kind === 'vow') }
-    const injWithVow = decideInjection(stVowOnly, { now: t0 + 4500, forceOnActive: true })
-    assert.ok(injWithVow.evaluated.notice.includes('常驻初心一'))
+    const inj = decideInjection(st, { now: t0 + 4000, forceOnActive: true })
+    assert.equal(inj.shouldInject, true)
+    assert.ok(inj.evaluated.notice.includes('小愿望三'))
 
-    // Compaction rehydration includes up to 2 open short + 1 open vow + latest 2 notes; new_session stays pin-only
-    let stNotes = addNote(st, '纸条一', t0 + 3100)
+    // Compaction rehydration includes up to 3 latest open wishes + latest 2 notes; new_session stays pin-only
+    const w4 = addWish(st, { text: '小愿望四', now: t0 + 3050 })
+    let stNotes = addNote(w4.state, '纸条一', t0 + 3100)
     stNotes = addNote(stNotes, '纸条二', t0 + 3200)
     stNotes = addNote(stNotes, '纸条三', t0 + 3300)
     const samplePins = [{ id: 'p00001', title: '锚点', content: '核心内容', enabled: true, injectOnRehydrate: true }]
     const compNotice = formatPinsRehydrateNotice(samplePins, { reason: 'compaction', state: stNotes })
     assert.ok(compNotice.includes('[压缩前近况·活跃心愿]'))
-    assert.ok(compNotice.includes('近期心愿一') && compNotice.includes('近期心愿二') && compNotice.includes('常驻初心一'))
+    assert.ok(compNotice.includes('小愿望二') && compNotice.includes('小愿望三') && compNotice.includes('小愿望四'))
+    assert.ok(!compNotice.includes('小愿望一'))
     assert.ok(compNotice.includes('[压缩前近况·心绪纸条]') && compNotice.includes('纸条二') && compNotice.includes('纸条三'))
     assert.ok(!compNotice.includes('纸条一'))
 
@@ -1034,36 +1047,34 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     assert.ok(newSessNotice.includes('[核心置顶锚点（新会话唤醒）]'))
     assert.ok(!newSessNotice.includes('[压缩前近况'))
 
-    // updateWish (edit text, toggle kind, fulfill, reopen) & removeWish
-    let u = updateWish(st, { id: wShort1.wish.id, text: '修改后心愿一', kind: 'vow', now: t0 + 5000 })
-    assert.equal(u.wish.text, '修改后心愿一')
-    assert.equal(u.wish.kind, 'vow')
-    u = updateWish(u.state, { id: wShort2.wish.id, status: 'fulfilled', now: t0 + 6000 })
+    // updateWish (edit text, fulfill, reopen) & removeWish
+    let u = updateWish(st, { id: w2.wish.id, text: '修改后愿望二', now: t0 + 5000 })
+    assert.equal(u.wish.text, '修改后愿望二')
+    assert.equal('kind' in u.wish, false)
+    u = updateWish(u.state, { id: w3.wish.id, status: 'fulfilled', now: t0 + 6000 })
     assert.equal(u.wish.status, 'fulfilled')
-    u = updateWish(u.state, { id: wShort2.wish.id, status: 'open', now: t0 + 7000 })
+    u = updateWish(u.state, { id: w3.wish.id, status: 'open', now: t0 + 7000 })
     assert.equal(u.wish.status, 'open')
     assert.equal(u.wish.resolvedAt, null)
-    const rem = removeWish(u.state, { id: wShort1.wish.id })
-    assert.equal(rem.removedId, wShort1.wish.id)
-    assert.ok(!rem.state.wishes.some((w) => w.id === wShort1.wish.id))
+    const rem = removeWish(u.state, { id: w2.wish.id })
+    assert.equal(rem.removedId, w2.wish.id)
+    assert.ok(!rem.state.wishes.some((w) => w.id === w2.wish.id))
 
-    // trimWishes caps at 40 while protecting all open vows and open shorts before fulfilled/dropped
+    // trimWishes caps at 40 while protecting all open wishes ahead of fulfilled/dropped
     const many = []
-    for (let i = 0; i < 10; i += 1) many.push({ id: `v${i}`, text: `初心${i}`, kind: 'vow', status: 'open', createdAt: new Date(t0 + i).toISOString() })
-    for (let i = 0; i < 15; i += 1) many.push({ id: `s${i}`, text: `短期${i}`, kind: 'short', status: 'open', createdAt: new Date(t0 + 100 + i).toISOString() })
-    for (let i = 0; i < 30; i += 1) many.push({ id: `f${i}`, text: `历史${i}`, kind: 'short', status: 'fulfilled', createdAt: new Date(t0 + 200 + i).toISOString(), resolvedAt: new Date(t0 + 300 + i).toISOString() })
+    for (let i = 0; i < 20; i += 1) many.push({ id: `o${i}`, text: `愿望${i}`, status: 'open', createdAt: new Date(t0 + i).toISOString() })
+    for (let i = 0; i < 30; i += 1) many.push({ id: `f${i}`, text: `历史${i}`, status: 'fulfilled', createdAt: new Date(t0 + 200 + i).toISOString(), resolvedAt: new Date(t0 + 300 + i).toISOString() })
     const trimmed = trimWishes(many)
     assert.equal(trimmed.length, 40)
-    assert.equal(trimmed.filter((w) => w.kind === 'vow' && w.status === 'open').length, 10)
-    assert.equal(trimmed.filter((w) => w.kind === 'short' && w.status === 'open').length, 15)
-    assert.equal(trimmed.filter((w) => w.status === 'fulfilled').length, 15)
+    assert.equal(trimmed.filter((w) => w.status === 'open').length, 20)
+    assert.equal(trimmed.filter((w) => w.status === 'fulfilled').length, 20)
 
-    // MCP JSON-RPC mood_wish & app_wish_action
+    // MCP JSON-RPC mood_wish & app_wish_action (no vowWishes/shortWishes/toggle_kind)
     const sp = tempFile('wish-rpc-state')
     const cp = tempFile('wish-rpc-cfg')
     const rpcInput = [
-      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'add', text: '远方约定', kind: 'vow' } } }),
-      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'add', text: '今晚散步', kind: 'short' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'add', text: '周末逛书店' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'add', text: '今晚散步' } } }),
     ].join('\n') + '\n'
     const out1 = execFileSync(process.execPath, [SERVER_BIN], {
       input: rpcInput,
@@ -1071,17 +1082,17 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
       env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp }),
     }).trim().split('\n').map((l) => JSON.parse(l))
 
-    const vowId = JSON.parse(out1[0].result.content[0].text).wish.id
-    const shortId = out1[1].result.structuredContent.wish.id
-    assert.equal(out1[1].result.structuredContent.dashboard.vowWishes.length, 1)
-    assert.equal(out1[1].result.structuredContent.dashboard.shortWishes.length, 1)
+    const id1 = JSON.parse(out1[0].result.content[0].text).wish.id
+    const id2 = out1[1].result.structuredContent.wish.id
+    assert.equal(out1[1].result.structuredContent.dashboard.vowWishes, undefined)
+    assert.equal(out1[1].result.structuredContent.dashboard.shortWishes, undefined)
+    assert.equal(out1[1].result.structuredContent.dashboard.openWishes.length, 2)
 
     const rpcInput2 = [
-      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'fulfill', id: shortId } } }),
-      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'reopen', id: shortId } } }),
-      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'toggle_kind', id: shortId } } }),
-      JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'update', id: vowId, text: '修订后的初心' } } }),
-      JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'remove', id: shortId } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'fulfill', id: id2 } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'reopen', id: id2 } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'mood_wish', arguments: { action: 'update', id: id1, text: '修订后的小愿望' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'remove', id: id2 } } }),
     ].join('\n') + '\n'
     const out2 = execFileSync(process.execPath, [SERVER_BIN], {
       input: rpcInput2,
@@ -1090,10 +1101,9 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     }).trim().split('\n').map((l) => JSON.parse(l))
 
     assert.equal(out2[0].result.structuredContent.dashboard.fulfilledWishes.length, 1)
-    assert.equal(out2[1].result.structuredContent.dashboard.shortWishes.length, 1)
-    assert.equal(out2[2].result.structuredContent.dashboard.vowWishes.length, 2)
-    assert.equal(JSON.parse(out2[3].result.content[0].text).wish.text, '修订后的初心')
-    assert.equal(out2[4].result.structuredContent.dashboard.vowWishes.length, 1)
+    assert.equal(out2[1].result.structuredContent.dashboard.openWishes.length, 2)
+    assert.equal(JSON.parse(out2[2].result.content[0].text).wish.text, '修订后的小愿望')
+    assert.equal(out2[3].result.structuredContent.dashboard.openWishes.length, 1)
   })
 
   it('18. Supports app_persona_action(get_example), checkVaultIntegrity (pins & AGENTS), and strict subagent read-only early-exit', () => {
@@ -1168,5 +1178,234 @@ describe('MoodPulse white-label suite (v1.3.0)', () => {
     )
     const bytesAfter = fs.readFileSync(subStatePath, 'utf8')
     assert.equal(bytesAfter, bytesBefore, 'Subagent hooks must exit strictly read-only without modifying state.json')
+  })
+
+  it('19. Supports one-switch wishReminder (12-turn / 2h rotating open wish resurfacing without repeats, silent when off, rewind rollback, and dynamic UI ordering)', () => {
+    // (A) Config default & normalization
+    assert.equal(DEFAULT_CONFIG.wishReminder, true)
+    assert.equal(normalizeConfig({}).wishReminder, true)
+    assert.equal(normalizeConfig({ wishReminder: false }).wishReminder, false)
+    assert.equal(normalizeConfig({ wishReminder: 'no' }).wishReminder, true)
+
+    const t0 = Date.parse('2026-12-28T06:00:00Z')
+    let st = createInitialState(t0)
+    st.values.warmth = 0.78
+    st.values.attachment = 0.65
+    st = addWish(st, { text: '小愿望A', now: t0 + 1000, sourceConversationId: 'conv-w' }).state
+    st = addWish(st, { text: '小愿望B', now: t0 + 2000, sourceConversationId: 'conv-w' }).state
+    st = addWish(st, { text: '小愿望C', now: t0 + 3000, sourceConversationId: 'conv-w' }).state
+
+    const cfgOn = { ...DEFAULT_CONFIG, wishReminder: true }
+    const cfgOff = { ...DEFAULT_CONFIG, wishReminder: false }
+
+    // (B) wishReminder=false silences SessionStart AND PreInvocation completely
+    const offSession = decideInjection(st, { now: t0 + 5000, forceOnActive: true, config: cfgOff })
+    assert.equal(offSession.shouldInject, true)
+    assert.ok(!offSession.evaluated.notice.includes('还惦记着：'))
+    const offLong = decideInjection(
+      { ...st, turnsSinceInject: 4, turnsSinceWishInject: 20, lastWishInjectedAt: t0 - 5 * 3600_000 },
+      { now: t0 + 10_000, forceOnActive: false, config: cfgOff },
+    )
+    assert.equal(offLong.shouldInject, true)
+    assert.ok(!offLong.evaluated.notice.includes('还惦记着：'))
+
+    // (C) wishReminder=true rotates cleanly across open wishes (C -> B -> A -> C)
+    const r1 = decideInjection(st, { now: t0 + 10_000, forceOnActive: true, config: cfgOn })
+    assert.ok(r1.evaluated.notice.includes('还惦记着：小愿望C'))
+    assert.equal(r1.state.wishInjectCount, 1)
+    assert.equal(r1.state.turnsSinceWishInject, 0)
+
+    let cur = r1.state
+    for (let i = 1; i <= 11; i += 1) {
+      const step = decideInjection(cur, { maxDelta: 0.02, now: t0 + 10_000 + i * 60_000, forceOnActive: false, config: cfgOn })
+      assert.ok(!step.evaluated.notice.includes('还惦记着：'), `Turn ${i} (<12 turns, <2h) must not attach wish`)
+      cur = step.state
+    }
+
+    // Turn 12 -> rotates to 小愿望B
+    const r2 = decideInjection(cur, { maxDelta: 0.02, now: t0 + 10_000 + 12 * 60_000, forceOnActive: false, config: cfgOn })
+    assert.equal(r2.shouldInject, true)
+    assert.ok(r2.evaluated.notice.includes('还惦记着：小愿望B'))
+    assert.equal(r2.state.wishInjectCount, 2)
+
+    // >= 2h -> rotates to 小愿望A
+    const r3 = decideInjection(r2.state, { maxDelta: 0.20, now: r2.state.lastWishInjectedAt + 2 * 3600_000 + 1000, forceOnActive: false, config: cfgOn })
+    assert.equal(r3.shouldInject, true)
+    assert.ok(r3.evaluated.notice.includes('还惦记着：小愿望A'))
+    assert.equal(r3.state.wishInjectCount, 3)
+
+    // 4th reminder wraps cleanly back to 小愿望C
+    const r4 = decideInjection(r3.state, { maxDelta: 0.20, now: r3.state.lastWishInjectedAt + 2 * 3600_000 + 1000, forceOnActive: false, config: cfgOn })
+    assert.equal(r4.shouldInject, true)
+    assert.ok(r4.evaluated.notice.includes('还惦记着：小愿望C'))
+    assert.equal(r4.state.wishInjectCount, 4)
+
+    // (D) Rewind restores wish reminder counters
+    const rp = tempFile('rewind-wish-counters')
+    const preSnap = { ...r1.state, lastActiveConversationId: 'conv-rw-wish' }
+    recordPreTurnSnapshot(preSnap, {
+      conversationId: 'conv-rw-wish',
+      latestUserStep: { stepIndex: 8, turnKey: '8|a' },
+      now: t0 + 15_000,
+      rewindPath: rp,
+    })
+    const mutated = {
+      ...preSnap,
+      turnsSinceWishInject: 11,
+      wishInjectCount: 9,
+      lastWishInjectedId: 'w_fake',
+      lastWishInjectedAt: t0 + 99_000,
+    }
+    const rec = reconcileRewind(mutated, {
+      conversationId: 'conv-rw-wish',
+      latestUserStep: { stepIndex: 8, turnKey: '8|b' },
+      now: t0 + 20_000,
+      rewindPath: rp,
+    })
+    assert.equal(rec.rewound, true)
+    assert.equal(rec.state.wishInjectCount, preSnap.wishInjectCount)
+    assert.equal(rec.state.turnsSinceWishInject, preSnap.turnsSinceWishInject)
+    assert.equal(rec.state.lastWishInjectedId, preSnap.lastWishInjectedId)
+
+    // (E) End-to-end hook silence when wishReminder=false
+    const sp = tempFile('hook-wish-off-state')
+    const cfgOffPath = tempFile('hook-wish-off-cfg')
+    fs.writeFileSync(
+      cfgOffPath,
+      JSON.stringify({ enabled: true, moodInjection: true, wishReminder: false, crossWindowNotes: false, pinRehydration: false, integritySentinel: false }),
+      'utf8',
+    )
+    saveState(st, sp)
+    const ssOff = runHook(SESSION_START_HOOK, { conversationId: 'conv-woff' }, sp, { MOOD_PULSE_CONFIG_PATH: cfgOffPath })
+    const ssOffMsg = ssOff?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(ssOffMsg.includes('[此刻心气：') && !ssOffMsg.includes('还惦记着：'))
+
+    // (F) Tool description & UI assertions (no 常驻初心 / toggle_kind)
+    const wishTool = TOOLS.find((t) => t.name === 'mood_wish')
+    assert.ok(wishTool.description.includes('fulfill') && wishTool.description.includes('mood_pin'))
+    assert.equal(wishTool.inputSchema.properties.kind, undefined)
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    assert.ok(html.includes('wishReminder'))
+    assert.ok(html.includes('心愿主动浮现与置顶'))
+    assert.ok(html.includes('心愿清单'))
+    assert.ok(html.includes('+ 许个小愿望'))
+    assert.ok(!html.includes('常驻初心'))
+    assert.ok(!html.includes('toggle_kind'))
+    assert.ok(html.includes('wishesCardEl.style.order'))
+    assert.ok(html.includes('ledgerCardEl.style.order'))
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch && scriptMatch[1])
+    assert.doesNotThrow(() => new Function(scriptMatch[1]))
+  })
+
+  it('20. Supports removeNote, app_note_action (add/remove), app_wish_action (update), full 30-note dashboard, and UX polish UI tokens', () => {
+    const t0 = Date.parse('2026-12-28T08:00:00Z')
+    let st = createInitialState(t0)
+    st = addNote(st, '同毫秒旧纸条', t0 + 1000, DEFAULT_CONFIG, 'conv-n')
+    st = addNote(st, '同毫秒新纸条', t0 + 1000, DEFAULT_CONFIG, 'conv-n')
+    st = addNote(st, '另一条纸条', t0 + 2000, DEFAULT_CONFIG, 'conv-n')
+    const tsSame = st.notes[0].at
+
+    // Matching at + text removes ONLY that entry even on identical timestamp
+    const rm1 = removeNote(st, { at: tsSame, text: '同毫秒旧纸条' })
+    assert.equal(rm1.removed, true)
+    assert.equal(rm1.state.notes.length, 2)
+    assert.ok(!rm1.state.notes.some((n) => n.text === '同毫秒旧纸条'))
+    assert.ok(rm1.state.notes.some((n) => n.text === '同毫秒新纸条'))
+
+    // Missing note returns removed: false cleanly
+    const rmMiss = removeNote(rm1.state, { at: '1999-01-01T00:00:00.000Z', text: '不存在' })
+    assert.equal(rmMiss.removed, false)
+    assert.equal(rmMiss.state.notes.length, 2)
+
+    // Matching by at alone removes latest matching entry
+    const rmByAt = removeNote(rm1.state, { at: tsSame })
+    assert.equal(rmByAt.removed, true)
+    assert.equal(rmByAt.state.notes.length, 1)
+    assert.equal(rmByAt.state.notes[0].text, '另一条纸条')
+
+    // Verify full 30-note dashboard + MCP JSON-RPC app_note_action (add/remove) & app_wish_action (update)
+    const sp = tempFile('ux-polish-state')
+    const cp = tempFile('ux-polish-cfg')
+    const pp = tempFile('ux-polish-pins')
+    fs.writeFileSync(cp, JSON.stringify({ enabled: true, moodInjection: true, wishReminder: true }), 'utf8')
+    let seed = createInitialState(t0)
+    for (let i = 1; i <= 30; i += 1) {
+      seed = addNote(seed, `第${i}条心绪纸条`, t0 + i * 1000, DEFAULT_CONFIG, 'conv-30')
+    }
+    const addedWish = addWish(seed, { text: '周末一起泡杯热茶看老电影', now: t0 + 40_000, sourceConversationId: 'conv-30' })
+    seed = addedWish.state
+    saveState(seed, sp)
+
+    const rpcLines = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'app_get_dashboard', arguments: {} } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'app_wish_action', arguments: { action: 'update', id: addedWish.wish.id, text: '周末一起看场怀旧动画片' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'app_note_action', arguments: { action: 'add', text: '今天傍晚的风很温柔' } } }),
+    ].join('\n') + '\n'
+
+    const envIso = isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp, MOOD_PULSE_PINS_PATH: pp })
+    const out1 = execFileSync(process.execPath, [SERVER_BIN], { input: rpcLines, encoding: 'utf8', env: envIso })
+    const res1 = out1.trim().split('\n').map((l) => JSON.parse(l))
+
+    const toolsList = res1[1].result.tools
+    assert.equal(toolsList.length, 13)
+    const noteActionTool = toolsList.find((t) => t.name === 'app_note_action')
+    assert.ok(noteActionTool, 'app_note_action must be registered')
+    assert.deepEqual(noteActionTool._meta?.ui?.visibility, ['app'])
+
+    const dashBefore = res1[2].result.structuredContent
+    assert.equal(dashBefore.summary.notes.length, 30, 'Dashboard must return full 30 notes')
+
+    const wishUpdated = res1[3].result.structuredContent
+    assert.equal(wishUpdated.ok, true)
+    assert.equal(wishUpdated.wish.text, '周末一起看场怀旧动画片')
+    assert.equal(wishUpdated.dashboard.summary.openWishes[0].text, '周末一起看场怀旧动画片')
+
+    const noteAdded = res1[4].result.structuredContent
+    assert.equal(noteAdded.ok, true)
+    assert.equal(noteAdded.dashboard.summary.notes.length, 30)
+    const latestNote = noteAdded.dashboard.summary.notes[noteAdded.dashboard.summary.notes.length - 1]
+    assert.equal(latestNote.text, '今天傍晚的风很温柔')
+
+    // Remove the added note via app_note_action(remove)
+    const rpcRemove = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_note_action', arguments: { action: 'remove', at: latestNote.at, text: latestNote.text } } }),
+    ].join('\n') + '\n'
+    const out2 = execFileSync(process.execPath, [SERVER_BIN], { input: rpcRemove, encoding: 'utf8', env: envIso })
+    const res2 = out2.trim().split('\n').map((l) => JSON.parse(l))
+    const noteRemoved = res2[1].result.structuredContent
+    assert.equal(noteRemoved.ok, true)
+    assert.equal(noteRemoved.removed, true)
+    assert.equal(noteRemoved.dashboard.summary.notes.length, 29)
+    assert.ok(!noteRemoved.dashboard.summary.notes.some((n) => n.text === '今天傍晚的风很温柔'))
+
+    // UI assertions: 4 polish items + button order + inline script syntax check
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    for (const token of [
+      'app_note_action',
+      'noteAddForm',
+      'btnToggleNoteAdd',
+      'confirmDeleteWishId',
+      'confirmDeleteNoteKey',
+      'wishEditingId',
+      'isEditingNoteForm',
+      '✎',
+      '确认？',
+      '+ 记一笔',
+      'rules/mood-pulse-guide.md',
+    ]) {
+      assert.ok(html.includes(token), `Missing expected UI token: ${token}`)
+    }
+    const fulfillIdx = html.indexOf('data-wish-act="fulfill"')
+    const editIdx = html.indexOf('data-wish-act="edit"')
+    const removeIdx = html.indexOf('data-wish-act="remove"')
+    assert.ok(fulfillIdx > 0 && editIdx > fulfillIdx && removeIdx > editIdx, 'Open wish buttons must be ordered ✓, ✎, ×')
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch && scriptMatch[1])
+    assert.doesNotThrow(() => new Function(scriptMatch[1]))
   })
 })

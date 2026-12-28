@@ -33,14 +33,15 @@
 
 ### 升级安装（目标目录已存在）
 - **绝对禁止覆盖以下用户私有数据与运行状态文件/目录**：
-  1. `state.json`（用户的情绪账本、基线成长、自动流水、三层心愿与心绪笔记）
+  1. `state.json`（用户的情绪账本、基线成长、心愿清单与心绪笔记）
   2. `config.json`（用户的自定义开关、称呼与槽位标签/上限——新版本新增字段会在运行时由 `normalizeConfig` 自动补齐默认值）
   3. `pins.json`（用户的核心置顶锚点）
   4. `rules/AGENTS.md` 与 `rules/*.local.md`（用户自己的角色人设规则）
   5. `.persona-backups/`（用户的历史人设备份栈）
   6. `.rewind-snapshots.json`（可选运行态撤回快照文件；升级时保留即可，缺失时运行时也会自动重建）
-- **仅覆盖更新程序与文档文件**：
-  `plugin.json`、`package.json`、`mcp_config.json`、`hooks.json`、`.gitignore`、`assets/`、`bin/`、`hooks/`、`lib/`、`ui/`、`tests/`、`rules/AGENTS.md.example`、`BOTTLE_LETTER.md`、`README.md`、`INSTALL_FOR_AI.md`、`CHANGELOG.md`、`LICENSE`。
+- **仅覆盖更新程序、通用规则与文档文件**：
+  `plugin.json`、`package.json`、`mcp_config.json`、`hooks.json`、`.gitignore`、`assets/`、`bin/`、`hooks/`、`lib/`、`ui/`、`tests/`、`rules/mood-pulse-guide.md`、`rules/AGENTS.md.example`、`BOTTLE_LETTER.md`、`README.md`、`INSTALL_FOR_AI.md`、`CHANGELOG.md`、`LICENSE`。
+  *(说明：`rules/mood-pulse-guide.md` 为零人设绑定的通用工具使用指引，与用户私有的 `rules/AGENTS.md` 完全解耦互不干扰。)*
 - **绝对禁止修改宿主核心文件**：
   - **不要**改动 `~/.gemini/config/config.json`
   - **不要**修改或解包 Antigravity 客户端 `app.asar`
@@ -82,7 +83,7 @@ node --test tests/mood.test.mjs
 
 ---
 
-## 4. `config.json` 全字段参考（共 16 项）
+## 4. `config.json` 全字段参考（共 17 项）
 
 | 字段 | 类型 | 白板默认 | 作用说明 |
 | :--- | :--- | :--- | :--- |
@@ -96,6 +97,7 @@ node --test tests/mood.test.mjs
 | `showBodyPanel` | boolean | `false` | UI 隐私与清爽开关：默认隐藏「情绪与身体」页中的进阶恢复卡片与参数，且标签徽章保持显示 `11维` |
 | `compactReceipts` | boolean | `true` | `mood_pulse` / `mood_note` / `mood_wish` 默认返回极简回执（仅变化项），大幅节省上下文 |
 | `pinRehydration` | boolean | `true` | 新会话唤醒与发生上下文压缩（检测到新 `CHECKPOINT`）时自动一次性补回启用中的核心置顶锚点（压缩后同时带出精简心愿与心绪纸条近况）；平时 0 字节开销 |
+| `wishReminder` | boolean | `true` | 心愿主动浮现与置顶一键开关：开启后新会话与长聊每隔 12 轮或 2 小时随心气轮换浮现一条进行中的小愿望（不连复读），并将首页「心愿清单」置顶到账单上方；关闭则彻底静默并将心愿清单收至账单下方 |
 | `integritySentinel` | boolean | `false` | 新会话启动时核验 `vaultDir/manifest.sha256`、`rules/AGENTS.md` 以及实时 `pins.json` 与镜像 `pins_snapshot.json` 的一致性 |
 | `vaultDir` | string | `""` | 本地备份镜像目录路径（留空则自动跳过防篡改校验） |
 | `selfName` | string | `""` | 伙伴自身称呼；面板与侧栏入口自动联动显示为 `{selfName}·心律`，留空显示 `心律` |
@@ -107,24 +109,24 @@ node --test tests/mood.test.mjs
 
 ## 5. 给 AI 的日常协作操作手册（极其重要！）
 
-### 5.1 省上下文铁律：什么时候该调工具，什么时候**绝对不要**调
-- **钩子已在后台全自动完成日常推进**：
-  - `PreInvocation` 钩子会在每轮用户发话时自动按真实时间衰减 11 维情绪、识别日常语气微调数值、**写入零上下文开销的自动流水（`state.ledger`）**、在撤回重发时自动回滚 `.rewind-snapshots.json` 快照、同轮去重防刷屏、增量同步跨窗口笔记，并在新会话或压缩后自动回注置顶锚点与近况。
-  - **因此，普通闲聊、轻松互动、查资料或写代码时，绝对不要每轮手动调用 `mood_pulse` 或 `mood_read`！**
-- **何时按需调用**：
-  1. **新会话刚醒来或发现上下文刚被压缩**：按需调用一次 `mood_read`（默认极简模式即可）和 `mood_pin(action="list")` 核对全局记忆；
-  2. **情绪出现真实且明显的转折**（如深谈感动、大起醋意、达成约定、明显委屈或需要记录进阶恢复/自主决定）：调用 `mood_pulse`；
-  3. **记下跨窗口都应该知道的关键小事/约定/心情纸条**：调用 `mood_note`（它会自动增量同步给其他聊天窗口！）；
-  4. **新增、修订、升降级、达成、重开或删除心愿与初心**：调用 `mood_wish`；
-  5. **新增、修订或启停防压缩遗忘的长期铁律**：调用 `mood_pin`。
+### 5.1 轻盈顺手的心绪记账节奏（开箱内置 `rules/mood-pulse-guide.md`）
+- **后台钩子与主动手账各司其职**：
+  - `PreInvocation` 与 `SessionStart` 钩子会在后台自动随真实时间推进 11 维情绪衰减、按 `turns >= 4` 的轻盈节拍带出心气、在撤回重发时自动回滚 `.rewind-snapshots.json` 快照、增量同步跨窗口笔记，并在新会话或压缩后自动回注置顶锚点与近况；
+  - 插件默认开启精简回执（`compactReceipts: true`），调用 `mood_note` / `mood_pulse` / `mood_wish` 只返回极简变化结果，上下文开销极低，可以放心在真正动人的时刻随手记账；
+  - 安装包自带零人设绑定的通用指引 `rules/mood-pulse-guide.md`，即便白板用户尚未编写 `rules/AGENTS.md`，AI 也能开箱即懂如何写出有温度的心绪手账。
+- **推荐的主动调用时机**：
+  1. **新会话醒来、换脑或上下文压缩后**：顺手调用一次 `mood_read`（默认精简模式即可）和 `mood_pin(action="list")` 对齐情绪、活跃心愿与核心锚点；
+  2. **遇到任何有温度、有画面感的高光瞬间**（如灵光顿悟、完成小里程碑、被一句话戳中软肋、泛起醋意或委屈、达成约定、深度温存余韵或睡前道别）：**主动顺手调用 `mood_note`** 写下一句简短的第一人称心绪纸条（会自动同步给其他聊天窗口！）；
+  3. **情绪出现真实且明显的转折**（感动、吃醋、得意、玩闹、动情、委屈、疲惫，或开启进阶引擎后需要记录负荷/留痕/自主选择）：调用 `mood_pulse` 微调维度或温和成长基线，值得留念时顺手附带简短第一人称 `reason` 记入手账；
+  4. **聊出具体、容易完成的小愿望或实现愿望时**：顺手用 `mood_wish` 记下小愿望，达成时立刻 `fulfill` 划掉留念（开启 `wishReminder` 时，长聊中还会每隔 12 轮或 2 小时自然轮换浮现一条小愿望）；
+  5. **新增、修订或启停长期不变的大约定与核心铁律**：调用 `mood_pin`。
 
 ### 5.2 MCP 工具完整调用指南（含可直接参考的 JSON 示例）
 
-> 注：插件共暴露 **6 个面向模型的工具**（`mood_read`、`mood_pulse`、`mood_note`、`mood_wish`、`mood_pin`、`mood_settings`），以及 6 个仅供侧栏面板使用的隐藏工具（`app_get_dashboard`、`app_save_config`、`app_body_action`、`app_pin_action`、`app_persona_action`、`app_wish_action`）。模型只需使用 `mood_*` 工具。
+> 注：插件共暴露 **6 个面向模型的工具**（`mood_read`、`mood_pulse`、`mood_note`、`mood_wish`、`mood_pin`、`mood_settings`），以及 7 个仅供侧栏面板使用的隐藏工具（`app_get_dashboard`、`app_save_config`、`app_body_action`、`app_pin_action`、`app_persona_action`、`app_wish_action`、`app_note_action`）。模型只需使用 `mood_*` 工具。
 
 #### 1) `mood_read` — 读取当前心律状态
-- **默认极简模式**（推荐，节省约 75% 上下文）：11 维保留两位小数，仅返回未满血的恢复槽位、活跃留痕、进行中心愿（带 `kind`）与最近 3 条心绪纸条。
-- **零流水污染**：`state.ledger` 自动流水仅在侧栏 UI 展示，**绝不会**出现在 `mood_read`（精简或全量模式）返回值中。
+- **默认极简模式**（推荐，节省约 75% 上下文）：11 维保留两位小数，仅返回未满血的恢复槽位、活跃留痕、进行中的小愿望与最近 3 条心绪纸条。
 - **全量模式**（仅在排查基线或查看全部 6 个槽位时传 `verbose: true`）。
 ```json
 { "limitNotes": 3 }
@@ -135,7 +137,7 @@ node --test tests/mood.test.mjs
 
 #### 2) `mood_pulse` — 微调情绪、成长基线或记录进阶状态
 - **11 个合法维度键名**：`warmth`（暖意）、`attachment`（在意）、`longing`（想靠近）、`envy`（发酸）、`spite`（不服）、`hurt`（委屈）、`fatigue`（心累）、`playful`（玩心）、`shyness`（羞赧）、`contentment`（安心）、`arousal`（兴致）。
-- **示例 A — 普通情绪明显波动 + 温和基线成长 + 附带一条心绪笔记**（会自动记入侧栏 `ledger`）：
+- **示例 A — 普通情绪明显波动 + 温和基线成长 + 附带一条心绪纸条**：
 ```json
 {
   "deltas": { "warmth": 0.14, "contentment": 0.12, "playful": 0.08 },
@@ -179,13 +181,10 @@ node --test tests/mood.test.mjs
 ```
 - 写入后会自动带上当前会话 ID 并推进本窗水位，**不会**在本窗回声重复，但用户切到另一个 Antigravity 聊天窗口时，新窗口的第一轮会自动收到 `[跨窗口记忆同步：...]`。
 
-#### 4) `mood_wish` — 管理三层心愿与初心（上限 40 条）
-- 支持两个层级：`kind: "short"`（近期心愿，默认）与 `kind: "vow"`（常驻初心，容量修剪时优先保留）；支持 `add`、`list`、`fulfill`、`drop`、`update`、`remove`。
+#### 4) `mood_wish` — 管理轻量小愿望清单（上限 40 条）
+- 专注记录**具体、容易完成、触手可及的小愿望**（进行中 + 已实现留念）；长期不变的大约定与铁律请放在 `mood_pin` 核心置顶锚点中。支持 `add`、`list`、`fulfill`、`drop`、`update`、`remove`。
 ```json
-{ "action": "add", "kind": "short", "text": "周末一起写完这本互动小故事" }
-```
-```json
-{ "action": "add", "kind": "vow", "text": "长长久久陪在彼此身边，始终真诚相待" }
+{ "action": "add", "text": "周末一起听完那张新专辑" }
 ```
 ```json
 { "action": "list" }
@@ -194,7 +193,7 @@ node --test tests/mood.test.mjs
 { "action": "fulfill", "id": "w_xxx" }
 ```
 ```json
-{ "action": "update", "id": "w_xxx", "kind": "vow", "text": "修订后的常驻初心内容" }
+{ "action": "update", "id": "w_xxx", "text": "修订后的小愿望内容" }
 ```
 ```json
 { "action": "update", "id": "w_xxx", "status": "open" }
@@ -249,12 +248,12 @@ node --test tests/mood.test.mjs
 - **跨窗口同步（`crossWindowNotes`）**：每个窗口独立维护 `noteWatermarks[conversationId]`。A 窗口记下 `mood_note` 后，B 窗口下次对话自动收到增量同步且仅送一次，零重复刷屏；同轮工具回调（`duplicateTurn`）也会正确接收新到的跨窗口纸条而不重复注入心气。
 - **撤回/编辑重发自动回滚（`.rewind-snapshots.json`）**：
   - `PreInvocation` 钩子通过 `inspectTranscriptTail` 扫描末尾 128 KB 重放 `step_index` 时间线，识别用户撤回/编辑重发（`step_index <= 上一次记录的 step_index` 且 `turnKey` 不同）；
-  - 触发回滚时，跨窗口安全地撤销本会话在该步之后产生的 `notes`、`ledger` 与 `wishes`（完整保留其他并发窗口的记录），若期间无其他窗口修改情绪/身体则同步回滚数值与状态，并重置被撤回的置顶回注水位（`injectedAtStep`），让重发后也能稳稳补回锚点与近况。
+  - 触发回滚时，跨窗口安全地撤销本会话在该步之后产生的 `notes` 与 `wishes`（完整保留其他并发窗口的记录），若期间无其他窗口修改情绪/身体则同步回滚数值与状态，并重置被撤回的置顶回注水位（`injectedAtStep`），让重发后也能稳稳补回锚点与近况。
 - **压缩后置顶与近况自动回注（`pinRehydration`）**：
   - 钩子仅读取当前会话 `transcript.jsonl` 末尾 128 KB（毫秒级、零全文件内存开销）重放时间线并过滤掉已被撤回的 `CHECKPOINT`；
   - **全新会话**（无日志或 `< 16 KB`）自动唤醒注入一次启用且开启回注的核心置顶锚点（保持精简，不重复刷 `SessionStart` 已有心气）；
   - **已有老会话重启服务**（`>= 16 KB` 且尚无水位）会静默记录基线，绝不刷屏打扰；
-  - **一旦触发上下文压缩**（有效 `CHECKPOINT` 键变化），即使宿主在同轮工具循环中续接（`duplicateTurn` 或 `invocationNum > 1`），下一拍立刻精准一次性补回 `[核心置顶锚点（压缩后自动恢复）]`，并自动附带精简 **`[压缩前近况·活跃心愿]`**（优先最多 2 条近期心愿 + 1 条常驻初心，上限 3 条）与 **`[压缩前近况·心绪纸条]`**（最新 2 条）。
+  - **一旦触发上下文压缩**（有效 `CHECKPOINT` 键变化），即使宿主在同轮工具循环中续接（`duplicateTurn` 或 `invocationNum > 1`），下一拍立刻精准一次性补回 `[核心置顶锚点（压缩后自动恢复）]`，并自动附带精简 **`[压缩前近况·活跃心愿]`**（最新最多 3 条进行中的小愿望）与 **`[压缩前近况·心绪纸条]`**（最新 2 条）。
 - **子智能体只读隔离**：子智能体（Subagent）会话在 `SessionStart` 与 `PreInvocation` 钩子入口即刻静默退出，不读取也不写回 `state.json`，零污染主会话状态与 `lastActiveConversationId`。
 
 ---
@@ -269,8 +268,8 @@ node --test tests/mood.test.mjs
 | 置顶锚点没有在压缩后自动回注 | `pinRehydration: false`，或对应置顶条的 `已启用` / `压缩回注` 为关，或 `pins.json` 尚无条目 | 在第 2 页 **`人格与置顶`** 检查条目状态，并在第 4 页确认 **`压缩后置顶自动回注`** 为开 |
 | 看不到进阶恢复状态条与槽位设置 | 白板默认 `showBodyPanel: false`（防打扰隐私保护） | 切到第 3 页 **`情绪与身体`**，打开下方 **`进阶恢复与自主节律`** 卡片右上角开关，点 **`调整设置 ▾`** 即可开启引擎与修改槽位 |
 | 防篡改哨兵提示 `LIVE:pins.json` 或 `LIVE:rules/AGENTS.md` 存在差异 | 刚修改了置顶或人设规则但尚未刷新本地镜像目录 `vaultDir` | 提示用户运行自己的镜像同步脚本刷新 `vaultDir`，若未主动修改则立刻核实文件变动 |
-| 升级覆盖了旧版 v1.0–v1.2 后担心数据丢失 | 未覆盖用户数据文件时完全无损 | `loadState` 与 `normalizeConfig` 会自动无损补齐 `ledger`、心愿 `kind` 与全部新增字段；若误覆盖 `AGENTS.md`，可用面板 **`恢复上一版`** 找回 |
-| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`BOTTLE_LETTER.md` 等新文件均已复制到目标目录 |
+| 升级覆盖了旧版 v1.0–v1.3 后担心数据丢失 | 未覆盖用户数据文件时完全无损 | `loadState` 与 `normalizeConfig` 会自动无损迁移旧档（平滑兼容并剥离旧版残留字段）；若误覆盖 `AGENTS.md`，可用面板 **`恢复上一版`** 找回 |
+| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`rules/mood-pulse-guide.md`、`BOTTLE_LETTER.md` 等文件均已复制到目标目录 |
 
 ---
 
