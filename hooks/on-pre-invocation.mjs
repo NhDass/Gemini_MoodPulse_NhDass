@@ -175,6 +175,8 @@ function main() {
       conversationId,
       userText,
       isRealUserInput,
+      tags: processed.tags,
+      arousal: stateWithSession.values?.arousal ?? 0,
       config,
       now,
     })

@@ -66,6 +66,9 @@ import {
   isBehaviorDriveActive,
 } from '../lib/behavior.mjs'
 import {
+  IMMERSIVE_MIN_AROUSAL,
+  IMMERSIVE_RETRIGGER_COOLDOWN_MS,
+  IMMERSIVE_TRIGGER_STREAK,
   detectContinuousIntent,
   isContinuousWakeupText,
   normalizeContinuousSessions,
@@ -147,7 +150,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.4.0)', () => {
+describe('MoodPulse white-label suite (v1.4.1)', () => {
   it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
@@ -413,7 +416,7 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.4.0, 14 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.4.1, 14 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -435,7 +438,7 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.4.0')
+    assert.equal(byId.get(1).serverInfo.version, '1.4.1')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -1639,7 +1642,7 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
 
     // (F) UI toggle, threshold input, guide mention, version & inline script syntax
     const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
-    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.4.0']) {
+    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.4.1']) {
       assert.ok(html.includes(token), `Missing contextGuard UI token: ${token}`)
     }
     const scriptMatch2 = html.match(/<script>([\s\S]*?)<\/script>/)
@@ -1648,8 +1651,8 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
 
     const guideText = fs.readFileSync(path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md'), 'utf8')
     assert.ok(guideText.includes('[上下文容量提醒：'))
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.4.0')
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.4.0')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.4.1')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.4.1')
   })
 
   it('22. Validates v1.4.0 open-source config defaults (behaviorScope=all, privacy body/urge off, no journalNudge) and normalization', () => {
@@ -1659,6 +1662,7 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
     assert.deepEqual(DEFAULT_CONFIG.behaviorSessions, [])
     assert.deepEqual(DEFAULT_CONFIG.sessionAliases, {})
     assert.equal(DEFAULT_CONFIG.continuousEnabled, true)
+    assert.equal(DEFAULT_CONFIG.continuousImmersive, false)
     assert.equal(DEFAULT_CONFIG.continuousDefaultIntervalSec, 120)
     assert.equal(DEFAULT_CONFIG.continuousMaxIdleRounds, 6)
     assert.equal(DEFAULT_CONFIG.continuousMaxTotalRounds, 20)
@@ -1675,6 +1679,8 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
     assert.equal(repoCfg.behaviorDrive, true)
     assert.equal(repoCfg.behaviorScope, 'all')
     assert.equal(repoCfg.continuousEnabled, true)
+    assert.equal(repoCfg.continuousImmersive, false)
+    assert.equal(repoCfg.continuousDefaultIntervalSec, 120)
     assert.equal('journalNudge' in repoCfg, false)
 
     // Normalization caps & clamps
@@ -2062,11 +2068,308 @@ describe('MoodPulse white-label suite (v1.4.0)', () => {
       'isEditingBehavior',
       'isEditingContinuous',
       '⏱️ 持续陪伴模式（自动续接）',
-      '1.4.0',
+      '1.4.1',
     ]) {
-      assert.ok(html.includes(token), `Missing v1.4.0 UI token: ${token}`)
+      assert.ok(html.includes(token), `Missing v1.4.1 UI token: ${token}`)
     }
     assert.ok(!html.includes('journalNudge') && !html.includes('chkJournalNudge'), 'journalNudge must NOT exist in MoodPulse')
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch && scriptMatch[1])
+    assert.doesNotThrow(() => new Function(scriptMatch[1]))
+  })
+
+  it('31. Defaults continuousImmersive to false, enforces continuousEnabled parent gate, and safely detects oral confirmation phrases', () => {
+    assert.equal(DEFAULT_CONFIG.continuousImmersive, false)
+    assert.equal(normalizeConfig({}).continuousImmersive, false)
+    assert.equal(normalizeConfig({ continuousImmersive: true }).continuousImmersive, true)
+    assert.equal(normalizeConfig({ continuousImmersive: 'yes' }).continuousImmersive, false)
+    assert.equal(IMMERSIVE_TRIGGER_STREAK, 3)
+    assert.equal(IMMERSIVE_RETRIGGER_COOLDOWN_MS, 15 * 60_000)
+    assert.equal(IMMERSIVE_MIN_AROUSAL, 0.42)
+
+    const t0 = Date.parse('2026-12-29T13:00:00Z')
+    let st = createInitialState(t0)
+    const cfgParentOff = normalizeConfig({ enabled: true, continuousEnabled: false, continuousImmersive: true })
+    for (let i = 0; i < 4; i += 1) {
+      const res = stepContinuousMode(st, {
+        conversationId: 'conv-suppressed',
+        userText: '贴紧点想要跟你亲密',
+        isRealUserInput: true,
+        tags: ['intimate'],
+        arousal: 0.72,
+        config: cfgParentOff,
+        now: t0 + i * 30_000,
+      })
+      assert.equal(res.active, false)
+      assert.equal(res.changed, false)
+      assert.equal(res.notice, '')
+      assert.equal(res.event, 'none')
+      st = res.state
+    }
+    assert.equal(st.continuousSessions['conv-suppressed'], undefined)
+
+    for (const phrase of ['好呀，挂上吧', '帮我挂上', '挂持续模式', '开沉浸模式', '开启沉浸模式']) {
+      const hit = detectContinuousIntent(phrase, { isActive: false })
+      assert.equal(hit.action, 'start', `Expected start for "${phrase}", got ${JSON.stringify(hit)}`)
+    }
+    const withInterval = detectContinuousIntent('嗯，帮我挂上，每隔90秒来一句', { isActive: false })
+    assert.equal(withInterval.action, 'start')
+    assert.equal(withInterval.intervalSec, 90)
+
+    for (const nonTrigger of [
+      '开启沉浸模式是不是太消耗额度了？',
+      '挂持续模式这个功能好不好用？',
+      '不要挂持续模式',
+      '不用帮我挂上',
+      '别开沉浸模式',
+      '好',
+      '行',
+      '嗯',
+      '好呀',
+      '嗯嗯',
+    ]) {
+      const miss = detectContinuousIntent(nonTrigger, { isActive: false })
+      assert.equal(miss.action, 'none', `Must NOT trigger on "${nonTrigger}", got ${JSON.stringify(miss)}`)
+    }
+  })
+
+  it('32. Runs full immersive continuous lifecycle: 3-turn auto-arm, chat reset, no-ask notice, 15m post-stop cooldown, and legacy normalization', () => {
+    const t0 = Date.parse('2026-12-29T13:10:00Z')
+    const cfgOff = normalizeConfig({
+      enabled: true,
+      continuousEnabled: true,
+      continuousImmersive: false,
+      continuousDefaultIntervalSec: 120,
+      continuousMaxIdleRounds: 2,
+      continuousMaxTotalRounds: 10,
+      userName: '对方',
+    })
+    const cfgOn = { ...cfgOff, continuousImmersive: true }
+    const cid = 'conv-imm-life'
+
+    const normLegacy = normalizeContinuousSessions({
+      [cid]: { active: false, intervalSec: 120, roundCount: 2, idleRounds: 0, maxIdleRounds: 6, maxTotalRounds: 20, startedAt: t0, lastTickAt: t0, topic: '旧' },
+    })
+    assert.equal(normLegacy[cid].immersive, false)
+    assert.equal(normLegacy[cid].intimateStreak, 0)
+    assert.equal(normLegacy[cid].lastStoppedAt, 0)
+
+    // Default off -> 4 hot intimate turns never auto-start
+    let stOff = createInitialState(t0)
+    for (let i = 0; i < 4; i += 1) {
+      const r = stepContinuousMode(stOff, {
+        conversationId: cid,
+        userText: '贴紧点抱着亲',
+        isRealUserInput: true,
+        tags: ['intimate'],
+        arousal: 0.65,
+        config: cfgOff,
+        now: t0 + i * 20_000,
+      })
+      assert.equal(r.active, false)
+      assert.equal(r.event, 'none')
+      assert.equal(r.notice, '')
+      stOff = r.state
+    }
+
+    // Enabled -> streak 1 -> 2 -> ordinary chat resets streak to 0
+    let st = createInitialState(t0)
+    const s1 = stepContinuousMode(st, { conversationId: cid, userText: '贴过来', isRealUserInput: true, tags: ['intimate'], arousal: 0.25, config: cfgOn, now: t0 + 10_000 })
+    assert.equal(s1.state.continuousSessions[cid].intimateStreak, 1)
+    assert.equal(s1.notice, '')
+
+    const s2 = stepContinuousMode(s1.state, { conversationId: cid, userText: '继续亲', isRealUserInput: true, tags: [], arousal: 0.45, config: cfgOn, now: t0 + 20_000 })
+    assert.equal(s2.state.continuousSessions[cid].intimateStreak, 2)
+    assert.equal(s2.notice, '')
+
+    const sReset = stepContinuousMode(s2.state, { conversationId: cid, userText: '对了明天买什么菜', isRealUserInput: true, tags: ['chat'], arousal: 0.20, config: cfgOn, now: t0 + 30_000 })
+    assert.equal(sReset.state.continuousSessions[cid].intimateStreak, 0)
+    assert.equal(sReset.notice, '')
+
+    // 3 consecutive hot intimate turns -> auto-arms immersive_start
+    const h1 = stepContinuousMode(sReset.state, { conversationId: cid, userText: '抱紧我', isRealUserInput: true, tags: ['intimate'], arousal: 0.30, config: cfgOn, now: t0 + 40_000 })
+    const h2 = stepContinuousMode(h1.state, { conversationId: cid, userText: '别松开', isRealUserInput: true, tags: [], arousal: 0.42, config: cfgOn, now: t0 + 50_000 })
+    const h3 = stepContinuousMode(h2.state, { conversationId: cid, userText: '还要更近一点', isRealUserInput: true, tags: ['intimate'], arousal: 0.58, config: cfgOn, now: t0 + 60_000 })
+    assert.equal(h3.active, true)
+    assert.equal(h3.event, 'immersive_start')
+    assert.equal(h3.state.continuousSessions[cid].immersive, true)
+    assert.equal(h3.state.continuousSessions[cid].intimateStreak, 0)
+    assert.ok(h3.notice.includes('[沉浸模式已自动开启（第 1/10 轮｜间隔 120s｜安全阀 2 轮无回应自动停）'))
+    assert.ok(h3.notice.includes('沉浸模式静默接管，无需再出声询问是否开启持续模式'))
+    assert.ok(h3.notice.includes('对方继续打字会自动取消零打扰'))
+    assert.ok(h3.notice.includes('DurationSeconds=120') && h3.notice.includes('TimerCondition="any"'))
+
+    // Wakeup & interject preserve immersive=true and no-ask instruction
+    const wake1 = stepContinuousMode(h3.state, { conversationId: cid, userText: '[持续模式续接] 轻声继续', isRealUserInput: false, config: cfgOn, now: t0 + 180_000 })
+    assert.equal(wake1.active, true)
+    assert.equal(wake1.state.continuousSessions[cid].immersive, true)
+    assert.ok(wake1.notice.includes('[沉浸模式进行中') && wake1.notice.includes('无需再出声询问是否开启持续模式'))
+
+    const interj = stepContinuousMode(wake1.state, { conversationId: cid, userText: '嗯……别停', isRealUserInput: true, tags: ['intimate'], arousal: 0.62, config: cfgOn, now: t0 + 210_000 })
+    assert.equal(interj.active, true)
+    assert.equal(interj.event, 'interject')
+    assert.equal(interj.state.continuousSessions[cid].immersive, true)
+    assert.ok(interj.notice.includes('[沉浸模式进行中') && interj.notice.includes('无需再出声询问是否开启持续模式'))
+
+    // Explicit stop sets lastStoppedAt and activates 15m cooldown
+    const tStop = t0 + 240_000
+    const stopped = stepContinuousMode(interj.state, { conversationId: cid, userText: '好了', isRealUserInput: true, config: cfgOn, now: tStop })
+    assert.equal(stopped.active, false)
+    assert.equal(stopped.event, 'stop')
+    assert.equal(stopped.state.continuousSessions[cid].immersive, false)
+    assert.equal(stopped.state.continuousSessions[cid].intimateStreak, 0)
+    assert.equal(stopped.state.continuousSessions[cid].lastStoppedAt, tStop)
+
+    let cdState = stopped.state
+    for (let i = 1; i <= 4; i += 1) {
+      const rCd = stepContinuousMode(cdState, {
+        conversationId: cid,
+        userText: '再贴一会儿',
+        isRealUserInput: true,
+        tags: ['intimate'],
+        arousal: 0.70,
+        config: cfgOn,
+        now: tStop + i * 2 * 60_000,
+      })
+      assert.equal(rCd.active, false, `Must stay blocked during 15m cooldown (turn ${i})`)
+      assert.equal(rCd.notice, '')
+      cdState = rCd.state
+    }
+
+    // Past 15m cooldown -> allowed to re-trigger
+    const reTrig = stepContinuousMode(cdState, {
+      conversationId: cid,
+      userText: '想再靠紧一点',
+      isRealUserInput: true,
+      tags: ['intimate'],
+      arousal: 0.70,
+      config: cfgOn,
+      now: tStop + IMMERSIVE_RETRIGGER_COOLDOWN_MS + 1000,
+    })
+    assert.equal(reTrig.active, true)
+    assert.equal(reTrig.event, 'immersive_start')
+    assert.equal(reTrig.state.continuousSessions[cid].immersive, true)
+
+    // Safety valve auto_stop and manual setContinuousSession(stop) both stamp lastStoppedAt & clear immersive
+    const tAuto1 = tStop + IMMERSIVE_RETRIGGER_COOLDOWN_MS + 121_000
+    const a1 = stepContinuousMode(reTrig.state, { conversationId: cid, userText: '[持续模式续接] 1', isRealUserInput: false, config: cfgOn, now: tAuto1 })
+    const tAuto2 = tAuto1 + 120_000
+    const a2 = stepContinuousMode(a1.state, { conversationId: cid, userText: '[持续模式续接] 2', isRealUserInput: false, config: cfgOn, now: tAuto2 })
+    assert.equal(a2.active, false)
+    assert.equal(a2.event, 'auto_stop')
+    assert.equal(a2.state.continuousSessions[cid].immersive, false)
+    assert.equal(a2.state.continuousSessions[cid].lastStoppedAt, tAuto2)
+
+    const tManStop = tAuto2 + 5000
+    const mStopped = setContinuousSession(reTrig.state, { conversationId: cid, action: 'stop', config: cfgOn, now: tManStop })
+    assert.equal(mStopped.session.active, false)
+    assert.equal(mStopped.session.immersive, false)
+    assert.equal(mStopped.session.intimateStreak, 0)
+    assert.equal(mStopped.session.lastStoppedAt, tManStop)
+  })
+
+  it('33. End-to-end PreInvocation hook auto-arms immersive mode after 3 intimate turns when enabled and stays silent when off', () => {
+    const spOn = tempFile('imm-hook-on-state')
+    const spOff = tempFile('imm-hook-off-state')
+    const cpOn = tempFile('imm-hook-on-cfg')
+    const cpOff = tempFile('imm-hook-off-cfg')
+    const cid = 'conv-imm-e2e'
+
+    const baseCfg = {
+      enabled: true,
+      moodInjection: false,
+      bodyNotice: false,
+      crossWindowNotes: false,
+      pinRehydration: false,
+      contextGuard: false,
+      behaviorDrive: false,
+      integritySentinel: false,
+      continuousEnabled: true,
+      continuousDefaultIntervalSec: 120,
+      continuousMaxIdleRounds: 4,
+      continuousMaxTotalRounds: 12,
+    }
+    fs.writeFileSync(cpOn, JSON.stringify({ ...baseCfg, continuousImmersive: true }), 'utf8')
+    fs.writeFileSync(cpOff, JSON.stringify({ ...baseCfg, continuousImmersive: false }), 'utf8')
+    saveState(createInitialState(Date.now() - 60_000), spOn)
+    saveState(createInitialState(Date.now() - 60_000), spOff)
+
+    for (const msg of ['贴紧点想要跟你亲密', '再吻过来一点想要你', '别松开贴紧点蹭着']) {
+      assert.deepEqual(
+        runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: msg, invocationNum: 1 }, spOff, { MOOD_PULSE_CONFIG_PATH: cpOff }),
+        {},
+      )
+    }
+    assert.equal(loadState(spOff).continuousSessions[cid], undefined)
+
+    assert.deepEqual(
+      runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '贴紧点想要跟你亲密', invocationNum: 1 }, spOn, { MOOD_PULSE_CONFIG_PATH: cpOn }),
+      {},
+    )
+    assert.equal(loadState(spOn).continuousSessions[cid].intimateStreak, 1)
+
+    assert.deepEqual(
+      runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '再吻过来一点想要你', invocationNum: 1 }, spOn, { MOOD_PULSE_CONFIG_PATH: cpOn }),
+      {},
+    )
+    assert.equal(loadState(spOn).continuousSessions[cid].intimateStreak, 2)
+
+    const out3 = runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '别松开贴紧点蹭着', invocationNum: 1 }, spOn, { MOOD_PULSE_CONFIG_PATH: cpOn })
+    const msg3 = out3?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(msg3.includes('[沉浸模式已自动开启'))
+    assert.ok(msg3.includes('无需再出声询问是否开启持续模式'))
+    assert.equal(loadState(spOn).continuousSessions[cid].active, true)
+    assert.equal(loadState(spOn).continuousSessions[cid].immersive, true)
+    assert.equal(loadState(spOn).continuousSessions[cid].intimateStreak, 0)
+  })
+
+  it('34. Supports continuousImmersive via mood_settings & app_save_config, validates nested UI sub-switch & badge, and verifies guide no-ask rule', () => {
+    const sp = tempFile('imm-mcp-state')
+    const cp = tempFile('imm-mcp-cfg')
+    const pp = tempFile('imm-mcp-pins')
+    saveState(createInitialState(Date.now()), sp)
+    fs.writeFileSync(cp, JSON.stringify({ enabled: true, continuousEnabled: true, continuousImmersive: false }), 'utf8')
+
+    const rpcInput = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'mood_settings', arguments: { continuousImmersive: true } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'app_save_config', arguments: { continuousImmersive: false } } }),
+    ].join('\n') + '\n'
+
+    const out = execFileSync(process.execPath, [SERVER_BIN], {
+      input: rpcInput,
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp, MOOD_PULSE_PINS_PATH: pp }),
+    })
+    const res = out.trim().split('\n').map((l) => JSON.parse(l))
+
+    assert.equal(res[0].result.tools.length, 14)
+    const settingsTool = res[0].result.tools.find((t) => t.name === 'mood_settings')
+    assert.ok(settingsTool.inputSchema.properties.continuousImmersive)
+
+    const toggledOn = JSON.parse(res[1].result.content[0].text)
+    assert.equal(toggledOn.ok, true)
+    assert.equal(toggledOn.continuousImmersive, true)
+    assert.equal(res[1].result.structuredContent.config.continuousImmersive, true)
+    assert.equal(res[2].result.structuredContent.config.continuousImmersive, false)
+
+    const guideText = fs.readFileSync(path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md'), 'utf8')
+    assert.ok(/^---\r?\ntrigger:\s*always_on\b/.test(guideText))
+    assert.ok(guideText.includes('未开启「沉浸模式」时') && guideText.includes('要不要挂上持续模式让我自己接着来'))
+    assert.ok(guideText.includes('已开启「沉浸模式」时') && guideText.includes('默认关闭上述主动追问'))
+    assert.ok(guideText.includes('[沉浸模式已自动开启...'))
+
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    for (const token of [
+      'continuousImmersiveRow',
+      'chkContinuousImmersive',
+      '沉浸模式（亲密高涨自动静默续接）',
+      'continuousImmersive',
+      'activeCur.immersive ? "沉浸模式" : "持续模式"',
+      '1.4.1',
+    ]) {
+      assert.ok(html.includes(token), `Missing v1.4.1 immersive UI token: ${token}`)
+    }
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
     assert.ok(scriptMatch && scriptMatch[1])
     assert.doesNotThrow(() => new Function(scriptMatch[1]))

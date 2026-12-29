@@ -83,7 +83,7 @@ node --test tests/mood.test.mjs
 
 ---
 
-## 4. `config.json` 全字段参考（共 28 项）
+## 4. `config.json` 全字段参考（共 29 项）
 
 | 字段 | 类型 | 白板默认 | 作用说明 |
 | :--- | :--- | :--- | :--- |
@@ -106,6 +106,7 @@ node --test tests/mood.test.mjs
 | `behaviorSessions` | string[] | `[]` | 当 `behaviorScope === "selected"` 时启用的会话 ID 列表（去重上限 64 条） |
 | `sessionAliases` | object | `{}` | 会话 ID 到可读备注名的映射（每条 ≤ 40 字，上限 64 条） |
 | `continuousEnabled` | boolean | `true` | 持续陪伴模式（自然口语拉起 + 续接闹钟护航 + 安全阀收尾）总开关 |
+| `continuousImmersive` | boolean | `false` | 持续陪伴模式嵌套子开关「沉浸模式」：默认关闭防消耗限额；开启后连续 3 轮亲密升温自动静默挂钟（对方打字自动取消零打扰、15 分钟冷静期），并同步关闭 AI 主动口头追问 |
 | `continuousDefaultIntervalSec` | integer | `120` | 持续陪伴模式默认续接间隔秒数（范围 `30..1800`） |
 | `continuousMaxIdleRounds` | integer | `6` | 持续陪伴模式连续无人回应自动温柔收尾轮次安全阀（范围 `2..30`） |
 | `continuousMaxTotalRounds` | integer | `20` | 持续陪伴模式单次最大总轮次安全阀（范围 `3..100`） |

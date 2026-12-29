@@ -18,6 +18,7 @@
   "behaviorSessions": [],
   "sessionAliases": {},
   "continuousEnabled": true,
+  "continuousImmersive": false,
   "continuousDefaultIntervalSec": 120,
   "continuousMaxIdleRounds": 6,
   "continuousMaxTotalRounds": 20,

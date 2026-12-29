@@ -62,7 +62,7 @@ import {
 } from '../lib/sessions.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
-const SERVER_VERSION = '1.4.0'
+const SERVER_VERSION = '1.4.1'
 const APP_URI = 'ui://mood-pulse/settings.html'
 const APP_MIME = 'text/html;profile=mcp-app'
 const SETTINGS_HTML_PATH = path.join(PLUGIN_ROOT, 'ui', 'settings.html')
@@ -184,6 +184,7 @@ export const TOOLS = [
           required: ['id'],
         },
         continuousEnabled: { type: 'boolean', description: 'Optional: enable or disable continuous companionship mode globally.' },
+        continuousImmersive: { type: 'boolean', description: 'Optional: enable or disable immersive mode (auto-arm silent continuous timer after 3 consecutive intimate turns; default false).' },
         continuousDefaultIntervalSec: { type: 'integer', description: 'Optional: default interval in seconds for continuous mode (30..1800).' },
         continuousMaxIdleRounds: { type: 'integer', description: 'Optional: safety valve max consecutive unanswered rounds (2..30).' },
         continuousMaxTotalRounds: { type: 'integer', description: 'Optional: safety valve max total rounds per continuous run (3..100).' },
@@ -221,6 +222,7 @@ export const TOOLS = [
         behaviorSessions: { type: 'array', items: { type: 'string' } },
         sessionAliases: { type: 'object', additionalProperties: { type: 'string' } },
         continuousEnabled: { type: 'boolean' },
+        continuousImmersive: { type: 'boolean' },
         continuousDefaultIntervalSec: { type: 'integer' },
         continuousMaxIdleRounds: { type: 'integer' },
         continuousMaxTotalRounds: { type: 'integer' },
@@ -512,6 +514,7 @@ function hasSettingsWriteArgs(args) {
     (typeof args.toggleSessionId === 'string' && args.toggleSessionId.trim().length > 0) ||
     Boolean(args.setSessionAlias && typeof args.setSessionAlias === 'object') ||
     typeof args.continuousEnabled === 'boolean' ||
+    typeof args.continuousImmersive === 'boolean' ||
     typeof args.continuousDefaultIntervalSec === 'number' ||
     typeof args.continuousMaxIdleRounds === 'number' ||
     typeof args.continuousMaxTotalRounds === 'number' ||
@@ -528,6 +531,7 @@ function applyBehaviorSettingsArgs(config, settled, args = {}, now = Date.now())
   if (typeof args.behaviorIntensity === 'string') patch.behaviorIntensity = args.behaviorIntensity
   if (typeof args.behaviorScope === 'string') patch.behaviorScope = args.behaviorScope
   if (typeof args.continuousEnabled === 'boolean') patch.continuousEnabled = args.continuousEnabled
+  if (typeof args.continuousImmersive === 'boolean') patch.continuousImmersive = args.continuousImmersive
   if (typeof args.continuousDefaultIntervalSec === 'number' && Number.isFinite(args.continuousDefaultIntervalSec)) {
     patch.continuousDefaultIntervalSec = args.continuousDefaultIntervalSec
   }
@@ -996,6 +1000,7 @@ async function main() {
                 behaviorSessions: out?.config?.behaviorSessions,
                 sessionAliases: out?.config?.sessionAliases,
                 continuousEnabled: out?.config?.continuousEnabled,
+                continuousImmersive: out?.config?.continuousImmersive,
                 continuousDefaultIntervalSec: out?.config?.continuousDefaultIntervalSec,
                 continuousMaxIdleRounds: out?.config?.continuousMaxIdleRounds,
                 continuousMaxTotalRounds: out?.config?.continuousMaxTotalRounds,

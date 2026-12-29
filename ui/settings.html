@@ -967,6 +967,13 @@
       justify-content: space-between;
       gap: 8px;
     }
+    .continuous-sub-toggle {
+      border-style: dashed;
+    }
+    .continuous-sub-toggle.is-disabled {
+      opacity: 0.5;
+      pointer-events: none;
+    }
 
     .toast {
       position: fixed;
@@ -1301,6 +1308,16 @@
           </label>
         </div>
         <div class="behavior-controls" id="continuousControlsWrap">
+          <div class="toggle-row continuous-sub-toggle" id="continuousImmersiveRow">
+            <div class="toggle-info">
+              <div class="toggle-name">沉浸模式（亲密高涨自动静默续接）</div>
+              <div class="toggle-desc">默认关闭防消耗限额；连续 3 轮亲密升温自动挂静默闹钟，打字自动取消零打扰，喊停后 15 分钟冷静期，开启后同步关闭主动追问</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkContinuousImmersive" />
+              <span class="slider"></span>
+            </label>
+          </div>
           <div class="seg-row">
             <span class="seg-label">默认续接间隔</span>
             <div class="seg-group" role="group" aria-label="默认续接间隔快选">
@@ -2154,7 +2171,8 @@
         }
         curActiveContinuousId = activeCur.id;
         const who = activeCur.isCurrent ? "" : `${activeCur.displayTitle} · `;
-        textEl.textContent = `⏱ 持续模式 ${who}第 ${activeCur.roundCount}/${activeCur.maxTotalRounds} 轮 · ${activeCur.intervalSec}s`;
+        const modeLabel = activeCur.immersive ? "沉浸模式" : "持续模式";
+        textEl.textContent = `⏱ ${modeLabel} ${who}第 ${activeCur.roundCount}/${activeCur.maxTotalRounds} 轮 · ${activeCur.intervalSec}s`;
         badgeEl.style.display = "inline-flex";
       }
 
@@ -2308,6 +2326,7 @@
         if (!chk || !wrap || !listEl) return;
 
         const isOn = cfg ? cfg.continuousEnabled !== false : true;
+        const isImmersive = Boolean(cfg && cfg.continuousImmersive);
         const defInt = (cfg && cfg.continuousDefaultIntervalSec) || 120;
         const maxIdle = (cfg && cfg.continuousMaxIdleRounds) || 6;
         const maxTotal = (cfg && cfg.continuousMaxTotalRounds) || 20;
@@ -2315,6 +2334,16 @@
         chk.checked = isOn;
         if (lbl) lbl.textContent = isOn ? "已开启" : "已关闭";
         wrap.style.opacity = isOn ? "1" : "0.55";
+
+        const chkImm = document.getElementById("chkContinuousImmersive");
+        const immRow = document.getElementById("continuousImmersiveRow");
+        if (chkImm) {
+          chkImm.checked = isImmersive;
+          chkImm.disabled = !isOn;
+        }
+        if (immRow) {
+          immRow.classList.toggle("is-disabled", !isOn);
+        }
 
         document.querySelectorAll("button[data-cinterval]").forEach((btn) => {
           btn.classList.toggle("active", Number(btn.dataset.cinterval) === Number(defInt));
@@ -2346,10 +2375,11 @@
 
         listEl.innerHTML = running.map((c) => {
           const topicBit = c.topic ? ` · ${esc(c.topic)}` : "";
+          const modeTag = c.immersive ? "沉浸模式 · " : "";
           return `<div class="continuous-running-row" data-cont-id="${esc(c.id)}">
             <div class="session-main">
               <div class="session-title-line">
-                <span class="session-title">⏱ ${esc(c.displayTitle)}</span>
+                <span class="session-title">⏱ ${modeTag}${esc(c.displayTitle)}</span>
                 ${c.isCurrent ? `<span class="session-current-tag">当前</span>` : ""}
               </div>
               <div class="session-sub">
@@ -3049,6 +3079,17 @@
         } catch (e) { toast("保存失败：" + e.message); }
       });
 
+      document.getElementById("chkContinuousImmersive").addEventListener("change", async (ev) => {
+        const checked = Boolean(ev.target && ev.target.checked);
+        try {
+          const out = await callTool("app_save_config", { continuousImmersive: checked });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true });
+            toast(checked ? "已开启沉浸模式（亲密高涨自动静默续接）" : "已关闭沉浸模式");
+          }
+        } catch (e) { toast("保存失败：" + e.message); }
+      });
+
       document.querySelectorAll("button[data-cinterval]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const sec = Number(btn.dataset.cinterval);
@@ -3086,7 +3127,7 @@
         try {
           const res = await request("ui/initialize", {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "mood-pulse-settings", version: "1.4.0" },
+            appInfo: { name: "mood-pulse-settings", version: "1.4.1" },
             appCapabilities: { availableDisplayModes: ["inline"] },
           });
           if (res && res.hostContext) applyTheme(res.hostContext);

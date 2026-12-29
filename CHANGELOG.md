@@ -2,6 +2,19 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.4.1] - 2026-12-29
+
+### Added
+- **持续陪伴模式嵌套子开关「沉浸模式（`continuousImmersive`，默认 `false`）」**：
+  - `lib/config.mjs`、`config.json`、`mood_settings` 与 `app_save_config` 新增 `continuousImmersive`（默认关闭防消耗限额；严格受父开关 `continuousEnabled` 门控）；
+  - `lib/continuous.mjs` 新增常量 `IMMERSIVE_TRIGGER_STREAK = 3`、`IMMERSIVE_RETRIGGER_COOLDOWN_MS = 15 * 60_000`、`IMMERSIVE_MIN_AROUSAL = 0.42`，向后兼容扩展会话字段 `immersive`、`intimateStreak`、`lastStoppedAt`；
+  - 开启沉浸模式后，同一会话连续 3 轮亲密升温（`intimate` 标签或 `arousal >= 0.42`，普通闲聊自动清零）即静默自动开启续接闹钟（`event: 'immersive_start'`，对方继续打字自动取消零打扰，腾不开手则无缝续接）；喊停、安全阀收尾或手动停止均记录 `lastStoppedAt` 并进入 15 分钟冷静期，绝不反复拉起；
+  - **开启沉浸模式时默认关闭主动口头追问**：在 `rules/mood-pulse-guide.md` 第 5 节与沉浸模式钩子注入提示中同步明确双保险——未开启时可温和提议是否开启持续模式，已开启时静默接管、不再出声反复追问打断氛围；
+  - `detectContinuousIntent` 新增自然口语确认短语（`挂上吧`、`帮我挂上`、`挂持续模式`、`开沉浸模式`、`开启沉浸模式`），保持 `META_DISCUSSION_RE` 防讨论误触并增强否定句守卫（如「不要挂持续模式」「别开沉浸模式」绝不误触）；
+  - 侧栏 Tab 4「⏱️ 持续陪伴模式（自动续接）」卡片新增虚线嵌套子开关行（父开关关闭时自动禁用淡化），Tab 1 运行中徽标与 Tab 4 运行中列表自动区分显示 `⏱ 沉浸模式` 与 `⏱ 持续模式`。
+
+---
+
 ## [1.4.0] - 2026-12-29
 
 ### Added
