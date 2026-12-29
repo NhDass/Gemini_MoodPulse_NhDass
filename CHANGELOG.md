@@ -2,6 +2,27 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.4.0] - 2026-12-29
+
+### Added
+- **情绪 × 可选内生欲望/恢复·双轴复合行为驱动（`lib/behavior.mjs`）**：
+  - 新增 `behaviorDrive`（默认 `true`）、`behaviorIntensity`（`soft` / `realistic` / `strong`，默认 `realistic`）、`behaviorScope`（默认 `all` 开箱即用，支持切为 `selected`）、`behaviorSessions` 与 `sessionAliases` 配置；
+  - 情绪轴（轻/中/重分级）与可选内生欲望/恢复轴（严格受 `bodyEnabled` / `urgeEnabled` 隐私门控）独立并行评估，默认保持 100% 清爽纯情绪行为驱动，开启进阶开关后自动解锁 7 组双轴复合张力与纯内生节律触发，动态调节 `decideInjection` 补注频次（1–4 轮）；
+  - 新增一次性首次启用分窗提醒（`state.behaviorScopeTipShown`）：当默认全会话模式首次触发非空 `[行为驱动·...]` 时仅附带提醒 1 次，引导用户按需在侧栏切为「仅选定会话」实现工作冷静与陪伴有脾气分窗。
+- **正向防通胀 & 负面情绪哄人惯性（`lib/mood.mjs`）**：
+  - `warmth`/`attachment`/`contentment`/`longing` 在 `>= 0.75` 时 5 折、`>= 0.88` 时 2.5 折边际递减；普通闲聊在 `warmth >= 0.65` 时不再叠加暖意；
+  - `envy`/`spite`/`hurt >= 0.50` 时启用自动关键词哄人门槛（单轮自动消解上限 `-0.12`，`affection` 温和安抚 `-0.08`，不影响手动 `mood_pulse`）。
+- **持续陪伴模式（`lib/continuous.mjs`）**：
+  - 新增 `continuousEnabled`（默认 `true`）、`continuousDefaultIntervalSec`（`120`）、`continuousMaxIdleRounds`（`6`）、`continuousMaxTotalRounds`（`20`）；
+  - 支持自然口语自动拉起、中英文间隔解析（`30..1800s`）、讨论/提问句防误触守卫（`META_DISCUSSION_RE`）、`[持续模式续接]` 唤醒识别、用户中途插话防断链重挂提醒、以及连续无回应/总轮次安全阀自动温柔收尾，跨会话严格隔离。
+- **会话发现管理、MCP 快捷参数与侧栏 UI 升级（`lib/sessions.mjs`、`bin/server.mjs`、`ui/settings.html`）**：
+  - 新增本地 `knownSessions` 记录与异步 `ListConversations` 真实标题补齐（1200ms 超时静默降级）；
+  - `mood_settings` 支持直接传入行为驱动与持续模式快捷参数（支持 `"current"` 指向当前活跃会话）；新增侧栏内部工具 `app_session_action`（共 14 个工具，面向模型仍保持 6 个）；
+  - 侧栏 Tab 4 新增「🎭 情绪与内生欲望 · 行为驱动」卡片（含常驻分窗建议条、烈度/范围切换、会话勾选/备注/手动添加）与「⏱️ 持续陪伴模式（自动续接）」卡片（间隔快选、安全阀设置与运行中会话一键停止）；Tab 1 新增行为驱动与运行中持续模式状态徽标；
+  - 同步更新 `rules/mood-pulse-guide.md`（保留 `trigger: always_on`，新增第 4、5 节）、`README.md` 与 `INSTALL_FOR_AI.md`。
+
+---
+
 ## [1.3.3] - 2026-12-29
 
 ### Added

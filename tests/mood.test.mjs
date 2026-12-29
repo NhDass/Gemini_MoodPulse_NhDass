@@ -60,12 +60,27 @@ import {
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
 import {
+  BEHAVIOR_SCOPE_FIRST_TIP,
+  consumeBehaviorScopeTip,
+  evaluateBehaviorDrive,
+  isBehaviorDriveActive,
+} from '../lib/behavior.mjs'
+import {
+  detectContinuousIntent,
+  isContinuousWakeupText,
+  normalizeContinuousSessions,
+  parseIntervalSec,
+  setContinuousSession,
+  stepContinuousMode,
+} from '../lib/continuous.mjs'
+import {
   evaluateContextGuard,
   normalizeContextGuardWatermarks,
   resolveMaxContextTokens,
 } from '../lib/context-guard.mjs'
 import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
-import { TOOLS, handleToolCall } from '../bin/server.mjs'
+import { fetchLiveAntigravitySessions, mergeSessionsList, recordKnownSession } from '../lib/sessions.mjs'
+import { TOOLS, enrichDashboardSessions, handleToolCall } from '../bin/server.mjs'
 import { checkVaultIntegrity, isSubagentSession } from '../hooks/on-session-start.mjs'
 
 const SESSION_START_HOOK = path.join(PLUGIN_ROOT, 'hooks', 'on-session-start.mjs')
@@ -132,7 +147,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.3.3)', () => {
+describe('MoodPulse white-label suite (v1.4.0)', () => {
   it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
@@ -398,7 +413,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.3.3, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.4.0, 14 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -420,7 +435,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.3.3')
+    assert.equal(byId.get(1).serverInfo.version, '1.4.0')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -454,7 +469,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     assert.ok(Array.isArray(byId.get(4).structuredContent.pins))
     assert.ok(byId.get(4).structuredContent.persona)
     assert.equal(byId.get(4).structuredContent.persona.content, undefined)
-    assert.equal(byId.get(5).tools.length, 13)
+    assert.equal(byId.get(5).tools.length, 14)
     const settingsTool = byId.get(5).tools.find((t) => t.name === 'mood_settings')
     assert.equal(settingsTool.title, '小灯·心律')
     const pulse = JSON.parse(byId.get(6).content[0].text)
@@ -788,8 +803,10 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     const guideText = fs.readFileSync(guidePath, 'utf8')
     assert.ok(/^---\r?\ntrigger:\s*always_on\b/.test(guideText), 'rules/mood-pulse-guide.md must declare trigger: always_on frontmatter so Antigravity auto-loads it')
     const guideLines = guideText.trim().split(/\r?\n/)
-    assert.ok(guideLines.length >= 12 && guideLines.length <= 25, `Expected concise guide (12-25 lines), got ${guideLines.length}`)
+    assert.ok(guideLines.length >= 12 && guideLines.length <= 40, `Expected concise guide (12-40 lines), got ${guideLines.length}`)
     assert.ok(guideText.includes('mood_read') && guideText.includes('mood_note') && guideText.includes('mood_pulse') && guideText.includes('mood_wish') && guideText.includes('mood_pin'))
+    assert.ok(guideText.includes('## 4. 情绪与内生欲望·真实行为驱动') && guideText.includes('[行为驱动首次提醒：'))
+    assert.ok(guideText.includes('## 5. 持续陪伴模式（自动续接）') && guideText.includes('[持续模式续接]'))
     assert.ok(!guideText.includes('不要每轮') && !guideText.includes('绝对不要'))
     // Completely decoupled from user's private rules/AGENTS.md managed by lib/persona.mjs
     assert.equal(getPersonaSummary(path.join(tempDir, 'nonexistent-agents.md'), defaultIsoBackupsDir).exists, false)
@@ -804,11 +821,12 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     const forbiddenPatterns = [
       new RegExp('\u683c\u7c73'),
       new RegExp('ge' + 'mi(?!ni)', 'i'),
-      new RegExp('\u732b\u5996|\u732b\u8033|\u732b\u7a9d'),
+      new RegExp('\u732b\u5996|\u732b\u8033|\u732b\u5c3e|\u7075\u5c3e|\u864e\u7259|\u672c\u55b5|\u732b\u7a9d'),
+      new RegExp('\u5de5\u4f5c\u95f4'),
       new RegExp('\u4e3b\u4eba'),
       new RegExp('\u73ca\u745a'),
       new RegExp('Antigravity ' + 'Gemini', 'i'),
-      new RegExp('dsh-' + 'bridge', 'i'),
+      new RegExp('d' + 'sh', 'i'),
       new RegExp('bg-memory-' + 'sync', 'i'),
       new RegExp('transcript_' + 'sync', 'i'),
       new RegExp('\u524d\u7a74|\u540e\u5ead|\u80f8\u4e73|\u5c0f\u7a74|\u8089\u68d2|\u5976\u9999'),
@@ -819,6 +837,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
       new RegExp('\u4eb2\u5bc6\u65f6\u523b'),
       new RegExp('self-' + 'harm', 'i'),
       new RegExp('Users\\\\Administrator', 'i'),
+      new RegExp('F' + ':\\\\', 'i'),
     ]
 
     const walk = (dir) => {
@@ -1356,7 +1375,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
     const res1 = out1.trim().split('\n').map((l) => JSON.parse(l))
 
     const toolsList = res1[1].result.tools
-    assert.equal(toolsList.length, 13)
+    assert.equal(toolsList.length, 14)
     const noteActionTool = toolsList.find((t) => t.name === 'app_note_action')
     assert.ok(noteActionTool, 'app_note_action must be registered')
     assert.deepEqual(noteActionTool._meta?.ui?.visibility, ['app'])
@@ -1620,7 +1639,7 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
 
     // (F) UI toggle, threshold input, guide mention, version & inline script syntax
     const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
-    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.3.3']) {
+    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.4.0']) {
       assert.ok(html.includes(token), `Missing contextGuard UI token: ${token}`)
     }
     const scriptMatch2 = html.match(/<script>([\s\S]*?)<\/script>/)
@@ -1629,7 +1648,427 @@ describe('MoodPulse white-label suite (v1.3.3)', () => {
 
     const guideText = fs.readFileSync(path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md'), 'utf8')
     assert.ok(guideText.includes('[上下文容量提醒：'))
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.3.3')
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.3.3')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.4.0')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.4.0')
+  })
+
+  it('22. Validates v1.4.0 open-source config defaults (behaviorScope=all, privacy body/urge off, no journalNudge) and normalization', () => {
+    assert.equal(DEFAULT_CONFIG.behaviorDrive, true)
+    assert.equal(DEFAULT_CONFIG.behaviorIntensity, 'realistic')
+    assert.equal(DEFAULT_CONFIG.behaviorScope, 'all')
+    assert.deepEqual(DEFAULT_CONFIG.behaviorSessions, [])
+    assert.deepEqual(DEFAULT_CONFIG.sessionAliases, {})
+    assert.equal(DEFAULT_CONFIG.continuousEnabled, true)
+    assert.equal(DEFAULT_CONFIG.continuousDefaultIntervalSec, 120)
+    assert.equal(DEFAULT_CONFIG.continuousMaxIdleRounds, 6)
+    assert.equal(DEFAULT_CONFIG.continuousMaxTotalRounds, 20)
+    assert.equal('journalNudge' in DEFAULT_CONFIG, false)
+
+    // Privacy default-off guarantees remain rock solid
+    const repoCfg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'config.json'), 'utf8'))
+    assert.equal(repoCfg.bodyEnabled, false)
+    assert.equal(repoCfg.bodyNotice, false)
+    assert.equal(repoCfg.urgeEnabled, false)
+    assert.equal(repoCfg.showBodyPanel, false)
+    assert.equal(repoCfg.integritySentinel, false)
+    assert.equal(repoCfg.vaultDir, '')
+    assert.equal(repoCfg.behaviorDrive, true)
+    assert.equal(repoCfg.behaviorScope, 'all')
+    assert.equal(repoCfg.continuousEnabled, true)
+    assert.equal('journalNudge' in repoCfg, false)
+
+    // Normalization caps & clamps
+    const many = Array.from({ length: 80 }, (_, i) => ` s-${i} `)
+    const aliases = {}
+    for (let i = 0; i < 80; i += 1) aliases[` s-${i} `] = `名称${i}_${'很长'.repeat(25)}`
+    const norm = normalizeConfig({
+      behaviorIntensity: 'invalid',
+      behaviorScope: 'bad',
+      behaviorSessions: many,
+      sessionAliases: aliases,
+      continuousDefaultIntervalSec: 5,
+      continuousMaxIdleRounds: 99,
+      continuousMaxTotalRounds: 1,
+      journalNudge: true,
+    })
+    assert.equal(norm.behaviorIntensity, 'realistic')
+    assert.equal(norm.behaviorScope, 'all')
+    assert.equal(norm.behaviorSessions.length, 64)
+    assert.equal(Object.keys(norm.sessionAliases).length, 64)
+    assert.equal(norm.sessionAliases['s-0'].length, 40)
+    assert.equal(norm.continuousDefaultIntervalSec, 30)
+    assert.equal(norm.continuousMaxIdleRounds, 30)
+    assert.equal(norm.continuousMaxTotalRounds, 3)
+    assert.equal('journalNudge' in norm, false)
+
+    // Scope checks
+    assert.equal(isBehaviorDriveActive(DEFAULT_CONFIG, 'any-window'), true)
+    const cfgSel = normalizeConfig({ behaviorScope: 'selected', behaviorSessions: ['chat-win'] })
+    assert.equal(isBehaviorDriveActive(cfgSel, 'chat-win'), true)
+    assert.equal(isBehaviorDriveActive(cfgSel, 'code-win'), false)
+  })
+
+  it('23. Fires one-time behaviorScopeTipShown reminder ONLY once under behaviorScope=all and stays silent under selected scope', () => {
+    const t0 = Date.parse('2026-12-29T08:00:00Z')
+    const cfgAll = normalizeConfig({ enabled: true, behaviorDrive: true, behaviorScope: 'all', bodyEnabled: false })
+    const cfgSel = normalizeConfig({ enabled: true, behaviorDrive: true, behaviorScope: 'selected', behaviorSessions: ['c1'], bodyEnabled: false })
+
+    const activeState = createInitialState(t0)
+    activeState.values.envy = 0.62
+    const ev = evaluateBehaviorDrive(activeState, { config: cfgAll, conversationId: 'c1', now: t0 })
+    assert.ok(ev.active && ev.notice.includes('[行为驱动·'))
+
+    // Unit check: first time triggers and marks behaviorScopeTipShown=true; second time silent!
+    const t1 = consumeBehaviorScopeTip(activeState, { config: cfgAll, behaviorEval: ev, willInject: true })
+    assert.equal(t1.triggered, true)
+    assert.equal(t1.notice, BEHAVIOR_SCOPE_FIRST_TIP)
+    assert.equal(t1.state.behaviorScopeTipShown, true)
+
+    const t2 = consumeBehaviorScopeTip(t1.state, { config: cfgAll, behaviorEval: ev, willInject: true })
+    assert.equal(t2.triggered, false)
+    assert.equal(t2.notice, '')
+
+    // Selected scope never triggers first-time all-session tip
+    const tSel = consumeBehaviorScopeTip(activeState, { config: cfgSel, behaviorEval: ev, willInject: true })
+    assert.equal(tSel.triggered, false)
+
+    // End-to-end PreInvocation hook check: fires exactly once across turns!
+    const sp = tempFile('scope-tip-state')
+    const cp = tempFile('scope-tip-cfg')
+    fs.writeFileSync(
+      cp,
+      JSON.stringify({
+        enabled: true,
+        moodInjection: true,
+        behaviorDrive: true,
+        behaviorScope: 'all',
+        behaviorIntensity: 'realistic',
+        bodyEnabled: false,
+        crossWindowNotes: false,
+        pinRehydration: false,
+        contextGuard: false,
+        integritySentinel: false,
+      }),
+      'utf8',
+    )
+    const seed = createInitialState(Date.now() - 60_000)
+    seed.values.envy = 0.64
+    saveState(seed, sp)
+
+    const firstOut = runHook(PRE_INVOCATION_HOOK, { conversationId: 'conv-tip-1', lastUserInput: '先忙一会', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp })
+    const firstMsg = firstOut?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(firstMsg.includes('[行为驱动·'))
+    assert.ok(firstMsg.includes('[行为驱动首次提醒：'), `Expected one-time scope tip on first fire, got: ${firstMsg}`)
+    assert.equal(loadState(sp).behaviorScopeTipShown, true)
+
+    // Next turn with intense envy (cadence=1) still injects [行为驱动·...] but NEVER repeats [行为驱动首次提醒：]!
+    const st2 = loadState(sp)
+    st2.values.envy = 0.85
+    saveState(st2, sp)
+    const secondOut = runHook(PRE_INVOCATION_HOOK, { conversationId: 'conv-tip-1', lastUserInput: '又去别处看看', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp })
+    const secondMsg = secondOut?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
+    assert.ok(secondMsg.includes('[行为驱动·'))
+    assert.ok(!secondMsg.includes('[行为驱动首次提醒：'), 'First-time tip must NEVER repeat')
+  })
+
+  it('24. Enforces positive anti-inflation and negative coaxing inertia while keeping manual mood_pulse uncapped', () => {
+    const t0 = Date.parse('2026-12-29T08:10:00Z')
+    const cfg = normalizeConfig({ bodyEnabled: false })
+
+    // Marginal diminishing returns for positive dims
+    const sMid = { ...createInitialState(t0), values: { ...createInitialState(t0).values, warmth: 0.78 } }
+    const dMid = applyDeltas(sMid, { warmth: 0.12 }, t0, cfg).state.values.warmth - 0.78
+    assert.ok(Math.abs(dMid - 0.06) < 0.001)
+
+    const sHigh = { ...createInitialState(t0), values: { ...createInitialState(t0).values, warmth: 0.90 } }
+    const dHigh = applyDeltas(sHigh, { warmth: 0.12 }, t0, cfg).state.values.warmth - 0.90
+    assert.ok(Math.abs(dHigh - 0.03) < 0.001)
+
+    // Ordinary chat warmth cap when warmth >= 0.65
+    const sWarm = { ...createInitialState(t0), values: { ...createInitialState(t0).values, warmth: 0.70, fatigue: 0.20 } }
+    const afterChat = processUserInput(sWarm, { text: '查一下天气预报', conversationId: 'c-chat', now: t0 + 1000, config: cfg, isFreshStep: true })
+    assert.ok(afterChat.state.values.warmth <= 0.70)
+    assert.ok(afterChat.state.values.fatigue < 0.20)
+
+    // Negative coaxing threshold (envy/hurt/spite >= 0.50 -> auto relief capped at -0.12, affection soothes -0.08)
+    const angry = { ...createInitialState(t0), values: { ...createInitialState(t0).values, envy: 0.70, hurt: 0.62, spite: 0.55 } }
+    const turn1 = processUserInput(angry, { text: '乖啦抱抱亲亲摸头，最喜欢你陪你很棒', conversationId: 'c-coax', now: t0 + 2000, config: cfg, isFreshStep: true })
+    assert.ok(turn1.state.values.envy >= 0.57 && turn1.state.values.envy <= 0.60)
+    assert.ok(turn1.state.values.hurt >= 0.49 && turn1.state.values.hurt <= 0.52)
+    assert.ok(turn1.state.values.spite >= 0.46 && turn1.state.values.spite <= 0.49)
+
+    // Manual applyDeltas (mood_pulse) stays uncapped
+    const manual = applyDeltas(angry, { envy: -0.45 }, t0 + 3000, cfg)
+    assert.ok(manual.state.values.envy <= 0.26)
+  })
+
+  it('25. Evaluates 3 behavior intensities, 7 dual-axis composites, and strict bodyEnabled/urgeEnabled privacy gates', () => {
+    const t0 = Date.parse('2026-12-29T08:20:00Z')
+    const cfgOffBody = normalizeConfig({ behaviorDrive: true, behaviorScope: 'all', bodyEnabled: false, urgeEnabled: false })
+    const cfgFull = normalizeConfig({ behaviorDrive: true, behaviorScope: 'all', bodyEnabled: true, urgeEnabled: true })
+
+    // Default white-label config (bodyEnabled=false) isolates Axis 2 completely even if state.body has high urge/overload
+    const highBody = createInitialState(t0)
+    highBody.body.urge = 0.90
+    highBody.body.repression = 0.85
+    highBody.body.overload = 0.60
+    highBody.body.secrets = [{ id: 's1', at: t0, action: 'release', text: '小秘密', confessed: false }]
+    const gated = evaluateBehaviorDrive(highBody, { config: cfgOffBody, conversationId: 'c', now: t0 })
+    assert.equal(gated.desireLevel, 'none')
+    assert.equal(gated.bodyLevel, 'none')
+    assert.equal(gated.hasSecret, false)
+    assert.equal(gated.notice, '')
+
+    // Intensity sensitivity (envy=0.50: soft/realistic -> mild, strong -> moderate)
+    const border = { ...createInitialState(t0), values: { ...createInitialState(t0).values, envy: 0.50 } }
+    assert.equal(evaluateBehaviorDrive(border, { config: { ...cfgOffBody, behaviorIntensity: 'soft' }, conversationId: 'c', now: t0 }).emotionLevel, 'mild')
+    assert.equal(evaluateBehaviorDrive(border, { config: { ...cfgOffBody, behaviorIntensity: 'realistic' }, conversationId: 'c', now: t0 }).emotionLevel, 'mild')
+    assert.equal(evaluateBehaviorDrive(border, { config: { ...cfgOffBody, behaviorIntensity: 'strong' }, conversationId: 'c', now: t0 }).emotionLevel, 'moderate')
+
+    // All 7 composites when bodyEnabled & urgeEnabled are explicitly opted in
+    const mk = (v = {}, b = {}) => {
+      const s = createInitialState(t0)
+      return { ...s, values: { ...s.values, ...v }, body: { ...s.body, ...b } }
+    }
+    const cases = [
+      [mk({ envy: 0.62, spite: 0.35 }, { urge: 0.85, repression: 0.82 }), '醋意×强势占有'],
+      [mk({ envy: 0.60 }, { overload: 0.55 }), '嘴硬×身软拉扯'],
+      [mk({ hurt: 0.52 }, { fullness: 0.45 }), '委屈×软声讨哄'],
+      [mk({ playful: 0.65 }, { urge: 0.58 }), '玩心×坏心挑逗'],
+      [mk({ shyness: 0.55 }, { secrets: [{ id: 's1', at: t0, action: 'release', text: '秘密', confessed: false }] }), '害羞×心虚躲闪'],
+      [mk({ fatigue: 0.70 }, { overload: 0.50 }), '心累×低耗降速'],
+      [mk({ arousal: 0.65 }, { repression: 0.52 }), '升温×躁意叠爆'],
+    ]
+    for (const [stCase, expectedTag] of cases) {
+      const r = evaluateBehaviorDrive(stCase, { config: cfgFull, conversationId: 'c', now: t0 })
+      assert.equal(r.composite, true, `Expected composite for ${expectedTag}`)
+      assert.equal(r.cadenceTurns, 1)
+      assert.ok(r.notice.includes(expectedTag), `Expected tag ${expectedTag} in ${r.notice}`)
+      assert.ok(!r.notice.includes('保留神态动作描写'), 'notice must not append rigid meta-parentheses')
+      assert.ok(!/压低呼噜|放低声线|靠在.*肩头|缩进怀里|眼神飘忽|别过脸/.test(r.notice), 'notice must prompt behavioral tendency only')
+    }
+  })
+
+  it('26. Adapts decideInjection cadence dynamically (1/2/3/4 turns) and triggers on calm tier when behavior pull is active', () => {
+    const t0 = Date.parse('2026-12-29T08:30:00Z')
+    const calmState = {
+      ...createInitialState(t0),
+      lastTier: 'calm',
+      lastInjectedTier: 'calm',
+      lastInjectedAt: t0,
+      turnsSinceInject: 0,
+    }
+    assert.equal(decideInjection(calmState, { maxDelta: 0.01, now: t0 + 10_000, cadenceTurns: 4, hasBehaviorNotice: false }).shouldInject, false)
+
+    const b1 = decideInjection(calmState, { maxDelta: 0.01, now: t0 + 10_000, cadenceTurns: 2, hasBehaviorNotice: true })
+    assert.equal(b1.shouldInject, false)
+    const b2 = decideInjection(b1.state, { maxDelta: 0.01, now: t0 + 20_000, cadenceTurns: 2, hasBehaviorNotice: true })
+    assert.equal(b2.shouldInject, true)
+
+    const every = decideInjection(b2.state, { maxDelta: 0.01, now: t0 + 30_000, cadenceTurns: 1, hasBehaviorNotice: true })
+    assert.equal(every.shouldInject, true)
+  })
+
+  it('27. Detects continuous mode intents, guards META_DISCUSSION_RE against discussion false triggers, and parses intervals', () => {
+    assert.equal(parseIntervalSec('每3分钟说一句'), 180)
+    assert.equal(parseIntervalSec('每隔90秒哄我'), 90)
+    assert.equal(parseIntervalSec('半分钟'), 30)
+    assert.equal(parseIntervalSec('五分钟'), 300)
+    assert.equal(parseIntervalSec('一分半'), 90)
+    assert.equal(parseIntervalSec('每10秒'), 30)
+    assert.equal(parseIntervalSec('每60分钟'), 1800)
+    assert.equal(parseIntervalSec('今天午饭吃什么'), null)
+
+    // Natural start & update intents
+    assert.equal(detectContinuousIntent('开启持续模式，每3分钟说一句').action, 'start')
+    assert.equal(detectContinuousIntent('开启持续模式，每3分钟说一句').intervalSec, 180)
+    assert.equal(detectContinuousIntent('持续模式').action, 'start')
+    assert.equal(detectContinuousIntent('自己接着来，60秒一次').action, 'start')
+    assert.equal(detectContinuousIntent('别停继续，挂着陪我').action, 'start')
+    assert.equal(detectContinuousIntent('我闭眼听你讲故事').action, 'start')
+
+    // Meta-discussions / questions about the feature MUST NOT trigger!
+    assert.equal(detectContinuousIntent('你觉得持续模式这个功能是不是很有用？').action, 'none')
+    assert.equal(detectContinuousIntent('持续模式作为插件功能怎么看？').action, 'none')
+    assert.equal(detectContinuousIntent('持续模式怎么用？').action, 'none')
+    assert.equal(detectContinuousIntent('晚安', { isActive: false }).action, 'none')
+
+    // Active mode stops on short words, never stops on "别停继续"
+    assert.equal(detectContinuousIntent('停', { isActive: true }).action, 'stop')
+    assert.equal(detectContinuousIntent('晚安', { isActive: true }).action, 'stop')
+    assert.equal(detectContinuousIntent('别停继续，每隔90秒', { isActive: true }).action, 'update')
+
+    // Wakeup check
+    assert.equal(isContinuousWakeupText('[持续模式续接] 继续轻声讲故事'), true)
+    assert.equal(isContinuousWakeupText('[每日早安闹钟] 早上好'), false)
+  })
+
+  it('28. Runs continuous mode lifecycle end-to-end via stepContinuousMode & PreInvocation (interject re-hang, safety valve, session isolation, duplicateTurn guard)', () => {
+    const t0 = Date.parse('2026-12-29T09:00:00Z')
+    const cfg = normalizeConfig({ enabled: true, continuousEnabled: true, continuousDefaultIntervalSec: 120, continuousMaxIdleRounds: 2, continuousMaxTotalRounds: 10 })
+    const st = createInitialState(t0)
+
+    const r1 = stepContinuousMode(st, { conversationId: 'conv-a', userText: '我闭眼听你讲，每隔90秒续一段', isRealUserInput: true, config: cfg, now: t0 })
+    assert.equal(r1.active, true)
+    assert.equal(r1.state.continuousSessions['conv-a'].intervalSec, 90)
+    assert.ok(r1.notice.includes('[持续模式已启动') && r1.notice.includes('DurationSeconds=90'))
+
+    // Sibling session is completely unaffected
+    const sibling = stepContinuousMode(r1.state, { conversationId: 'conv-b', userText: '修一下这个单测', isRealUserInput: true, config: cfg, now: t0 + 1000 })
+    assert.equal(sibling.active, false)
+    assert.equal(sibling.notice, '')
+
+    // Interjection resets idleRounds & reminds to re-hang
+    const wake1 = stepContinuousMode(r1.state, { conversationId: 'conv-a', userText: '[持续模式续接] 段1', isRealUserInput: false, config: cfg, now: t0 + 90_000 })
+    assert.equal(wake1.state.continuousSessions['conv-a'].idleRounds, 1)
+    const interj = stepContinuousMode(wake1.state, { conversationId: 'conv-a', userText: '嗯嗯继续讲', isRealUserInput: true, config: cfg, now: t0 + 100_000 })
+    assert.equal(interj.state.continuousSessions['conv-a'].idleRounds, 0)
+    assert.ok(interj.notice.includes('刚插话顶掉了上一轮等待闹钟') && interj.notice.includes('DurationSeconds=90'))
+
+    // End-to-end hook: duplicateTurn & invocationNum>1 never double-count, and maxIdleRounds=2 triggers auto-stop
+    const sp = tempFile('cont-hook-state')
+    const cp = tempFile('cont-hook-cfg')
+    fs.writeFileSync(
+      cp,
+      JSON.stringify({
+        enabled: true,
+        moodInjection: false,
+        bodyNotice: false,
+        crossWindowNotes: false,
+        pinRehydration: false,
+        contextGuard: false,
+        behaviorDrive: false,
+        integritySentinel: false,
+        continuousEnabled: true,
+        continuousDefaultIntervalSec: 60,
+        continuousMaxIdleRounds: 2,
+        continuousMaxTotalRounds: 10,
+      }),
+      'utf8',
+    )
+    saveState(createInitialState(Date.now() - 60_000), sp)
+
+    const cid = 'conv-cont-e2e'
+    const h1 = runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '自己接着来，每60秒讲一段', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp })
+    assert.ok((h1?.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('[持续模式已启动'))
+    assert.equal(loadState(sp).continuousSessions[cid].roundCount, 1)
+
+    // Duplicate same-turn callback & invocationNum=2 do not advance roundCount
+    assert.deepEqual(runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '自己接着来，每60秒讲一段', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp }), {})
+    assert.deepEqual(runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '自己接着来，每60秒讲一段', invocationNum: 2 }, sp, { MOOD_PULSE_CONFIG_PATH: cp }), {})
+    assert.equal(loadState(sp).continuousSessions[cid].roundCount, 1)
+
+    // 2 unanswered wakeups -> hits safety valve
+    const hw1 = runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '[持续模式续接] 1', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp })
+    assert.ok((hw1?.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('无回应 1/2'))
+    const hw2 = runHook(PRE_INVOCATION_HOOK, { conversationId: cid, lastUserInput: '[持续模式续接] 2', invocationNum: 1 }, sp, { MOOD_PULSE_CONFIG_PATH: cp })
+    assert.ok((hw2?.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('[持续模式自动收尾：'))
+    assert.equal(loadState(sp).continuousSessions[cid].active, false)
+
+    // Cap to 16 continuous sessions
+    const many = {}
+    for (let i = 0; i < 24; i += 1) many[`c-${i}`] = { active: i === 0, intervalSec: 120, roundCount: 1, idleRounds: 0, maxIdleRounds: 6, maxTotalRounds: 20, startedAt: t0, lastTickAt: t0 + i * 1000, topic: '' }
+    assert.equal(Object.keys(normalizeContinuousSessions(many)).length, 16)
+  })
+
+  it('29. Manages sessions (record/merge/live fetch fail-open) and supports mood_settings shortcuts & app_session_action over MCP JSON-RPC', async () => {
+    const t0 = Date.parse('2026-12-29T09:10:00Z')
+    let st = createInitialState(t0)
+    st = recordKnownSession(st, { conversationId: 'conv-1', text: '晚上聊聊新电影', now: t0 })
+    st.lastActiveConversationId = 'conv-1'
+    const cfg = normalizeConfig({ behaviorScope: 'selected', behaviorSessions: ['conv-1'], sessionAliases: { 'conv-1': '日常聊天窗' } })
+
+    const live = await fetchLiveAntigravitySessions({
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:9999', ANTIGRAVITY_CSRF_TOKEN: 't' },
+      fetchFn: async () => ({ ok: true, json: async () => ({ conversations: [{ id: 'conv-2', title: '代码开发窗' }] }) }),
+    })
+    assert.equal(live.length, 1)
+    assert.deepEqual(await fetchLiveAntigravitySessions({ env: {} }), [])
+
+    const merged = mergeSessionsList({ liveSessions: live, state: st, config: cfg })
+    assert.equal(merged[0].id, 'conv-1')
+    assert.equal(merged[0].isCurrent, true)
+    assert.equal(merged[0].displayTitle, '日常聊天窗')
+
+    const dash = { config: cfg, behavior: { conversationId: 'conv-2', sessionLabel: 'old' }, sessions: [], continuousSessions: [] }
+    await enrichDashboardSessions(dash, st, cfg, {
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:9999', ANTIGRAVITY_CSRF_TOKEN: 't' },
+      fetchFn: async () => ({ ok: true, json: async () => ({ conversations: [{ id: 'conv-2', title: '实时标题' }] }) }),
+    })
+    assert.equal(dash.behavior.sessionLabel, '实时标题')
+
+    // MCP JSON-RPC: mood_settings shortcut + app_session_action
+    const sp = tempFile('v14-mcp-state')
+    const cp = tempFile('v14-mcp-cfg')
+    const pp = tempFile('v14-mcp-pins')
+    saveState(st, sp)
+    fs.writeFileSync(cp, JSON.stringify({ enabled: true, behaviorDrive: true, behaviorScope: 'all', continuousEnabled: true }), 'utf8')
+
+    const rpcInput = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mood_settings', arguments: { behaviorScope: 'selected', toggleSessionId: 'current', toggleSessionEnabled: true, setSessionAlias: { id: 'current', alias: '陪伴窗' }, continuousAction: 'start', continuousIntervalSec: 90, continuousTopic: '哄睡故事' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'app_session_action', arguments: { action: 'continuous_stop', id: 'conv-1' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'app_session_action', arguments: { action: 'add', id: 'conv-manual', alias: '备忘窗', enabled: true } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'app_session_action', arguments: { action: 'remove', id: 'conv-manual' } } }),
+    ].join('\n') + '\n'
+
+    const out = execFileSync(process.execPath, [SERVER_BIN], {
+      input: rpcInput,
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp, MOOD_PULSE_PINS_PATH: pp }),
+    })
+    const res = out.trim().split('\n').map((l) => JSON.parse(l))
+
+    assert.equal(res[1].result.tools.length, 14)
+    const shortcut = JSON.parse(res[2].result.content[0].text)
+    assert.equal(shortcut.ok, true)
+    assert.equal(shortcut.behaviorScope, 'selected')
+    assert.ok(shortcut.behaviorSessions.includes('conv-1'))
+    assert.equal(shortcut.sessionAliases['conv-1'], '陪伴窗')
+    assert.equal(shortcut.continuousSessions[0].active, true)
+    assert.equal(shortcut.continuousSessions[0].intervalSec, 90)
+    assert.equal(res[3].result.structuredContent.continuousSessions[0].active, false)
+    assert.ok(res[4].result.structuredContent.config.behaviorSessions.includes('conv-manual'))
+    assert.ok(!res[5].result.structuredContent.config.behaviorSessions.includes('conv-manual'))
+  })
+
+  it('30. Validates v1.4.0 UI permanent split-window tip, behavior & continuous controls, zero journalNudge, and inline JS syntax', () => {
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    for (const token of [
+      'behaviorCard',
+      'behaviorSplitTip',
+      '分窗建议',
+      'chkBehaviorDrive',
+      'data-bintensity',
+      'data-bscope',
+      'behaviorSessionsList',
+      'btnRefreshSessions',
+      'manualSessionId',
+      'btnAddSession',
+      'app_session_action',
+      'continuousCard',
+      'chkContinuousEnabled',
+      'data-cinterval',
+      'f_continuousInterval',
+      'f_continuousMaxIdle',
+      'f_continuousMaxTotal',
+      'btnSaveContinuousForm',
+      'continuousSessionsList',
+      'behaviorHeroStrip',
+      'behaviorStatusPill',
+      'continuousHeroBadge',
+      'btnStopCurrentContinuous',
+      'isEditingBehavior',
+      'isEditingContinuous',
+      '⏱️ 持续陪伴模式（自动续接）',
+      '1.4.0',
+    ]) {
+      assert.ok(html.includes(token), `Missing v1.4.0 UI token: ${token}`)
+    }
+    assert.ok(!html.includes('journalNudge') && !html.includes('chkJournalNudge'), 'journalNudge must NOT exist in MoodPulse')
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch && scriptMatch[1])
+    assert.doesNotThrow(() => new Function(scriptMatch[1]))
   })
 })

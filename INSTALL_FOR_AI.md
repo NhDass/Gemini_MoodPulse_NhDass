@@ -83,7 +83,7 @@ node --test tests/mood.test.mjs
 
 ---
 
-## 4. `config.json` 全字段参考（共 19 项）
+## 4. `config.json` 全字段参考（共 28 项）
 
 | 字段 | 类型 | 白板默认 | 作用说明 |
 | :--- | :--- | :--- | :--- |
@@ -100,6 +100,15 @@ node --test tests/mood.test.mjs
 | `wishReminder` | boolean | `true` | 心愿主动浮现与置顶一键开关：开启后新会话与长聊每隔 12 轮或 2 小时随心气轮换浮现一条进行中的小愿望（不连复读），并将首页「心愿清单」置顶到账单上方；关闭则彻底静默并将心愿清单收至账单下方 |
 | `contextGuard` | boolean | `true` | 上下文容量预警提醒开关：达到 `contextWarnPct`（及 `+10%` 高危档）时仅通过 `systemMessage` 悄悄提醒当前会话 AI，由 AI 顺口提醒用户手动 `/compact`；每档仅提醒一次，压缩后自动重置，不渲染多余聊天横幅 |
 | `contextWarnPct` | integer | `70` | 上下文容量提醒触发百分比阈值（范围 `50..95`，默认 `70`，高危档为 `min(96, contextWarnPct + 10)` 即默认 `80%`），留足收尾与准备压缩缓冲 |
+| `behaviorDrive` | boolean | `true` | 情绪 × 可选内生欲望/恢复双轴行为驱动总开关 |
+| `behaviorIntensity` | string | `"realistic"` | 行为驱动烈度：`soft`（柔和，门限 `+0.08`）/ `realistic`（真实，推荐）/ `strong`（强烈，门限 `-0.07`） |
+| `behaviorScope` | string | `"all"` | 生效范围：`all`（默认全部会话开箱启用）或 `selected`（仅对 `behaviorSessions` 勾选的会话生效，适合办公与陪伴分窗） |
+| `behaviorSessions` | string[] | `[]` | 当 `behaviorScope === "selected"` 时启用的会话 ID 列表（去重上限 64 条） |
+| `sessionAliases` | object | `{}` | 会话 ID 到可读备注名的映射（每条 ≤ 40 字，上限 64 条） |
+| `continuousEnabled` | boolean | `true` | 持续陪伴模式（自然口语拉起 + 续接闹钟护航 + 安全阀收尾）总开关 |
+| `continuousDefaultIntervalSec` | integer | `120` | 持续陪伴模式默认续接间隔秒数（范围 `30..1800`） |
+| `continuousMaxIdleRounds` | integer | `6` | 持续陪伴模式连续无人回应自动温柔收尾轮次安全阀（范围 `2..30`） |
+| `continuousMaxTotalRounds` | integer | `20` | 持续陪伴模式单次最大总轮次安全阀（范围 `3..100`） |
 | `integritySentinel` | boolean | `false` | 新会话启动时核验 `vaultDir/manifest.sha256`、`rules/AGENTS.md` 以及实时 `pins.json` 与镜像 `pins_snapshot.json` 的一致性 |
 | `vaultDir` | string | `""` | 本地备份镜像目录路径（留空则自动跳过防篡改校验） |
 | `selfName` | string | `""` | 伙伴自身称呼；面板与侧栏入口自动联动显示为 `{selfName}·心律`，留空显示 `心律` |
@@ -125,7 +134,7 @@ node --test tests/mood.test.mjs
 
 ### 5.2 MCP 工具完整调用指南（含可直接参考的 JSON 示例）
 
-> 注：插件共暴露 **6 个面向模型的工具**（`mood_read`、`mood_pulse`、`mood_note`、`mood_wish`、`mood_pin`、`mood_settings`），以及 7 个仅供侧栏面板使用的隐藏工具（`app_get_dashboard`、`app_save_config`、`app_body_action`、`app_pin_action`、`app_persona_action`、`app_wish_action`、`app_note_action`）。模型只需使用 `mood_*` 工具。
+> 注：插件共暴露 **6 个面向模型的工具**（`mood_read`、`mood_pulse`、`mood_note`、`mood_wish`、`mood_pin`、`mood_settings`），以及 8 个仅供侧栏面板使用的隐藏工具（`app_get_dashboard`、`app_save_config`、`app_body_action`、`app_pin_action`、`app_persona_action`、`app_wish_action`、`app_note_action`、`app_session_action`）。模型只需使用 `mood_*` 工具。
 
 #### 1) `mood_read` — 读取当前心律状态
 - **默认极简模式**（推荐，节省约 75% 上下文）：11 维保留两位小数，仅返回未满血的恢复槽位、活跃留痕、进行中的小愿望与最近 3 条心绪纸条。
@@ -228,9 +237,25 @@ node --test tests/mood.test.mjs
 { "action": "remove", "id": "p00002" }
 ```
 
-#### 6) `mood_settings` — 打开可视化侧栏面板
+#### 6) `mood_settings` — 打开可视化侧栏面板或快捷调整行为驱动 / 持续模式
 ```json
 {}
+```
+```json
+{
+  "behaviorScope": "selected",
+  "toggleSessionId": "current",
+  "toggleSessionEnabled": true,
+  "setSessionAlias": { "id": "current", "alias": "日常陪伴窗" }
+}
+```
+```json
+{
+  "continuousAction": "start",
+  "continuousSessionId": "current",
+  "continuousIntervalSec": 120,
+  "continuousTopic": "睡前轻哄"
+}
 ```
 
 ### 5.3 如何自然表达情绪（切忌“播报数值”）
@@ -274,7 +299,7 @@ node --test tests/mood.test.mjs
 | 看不到进阶恢复状态条与槽位设置 | 白板默认 `showBodyPanel: false`（防打扰隐私保护） | 切到第 3 页 **`情绪与身体`**，打开下方 **`进阶恢复与自主节律`** 卡片右上角开关，点 **`调整设置 ▾`** 即可开启引擎与修改槽位 |
 | 防篡改哨兵提示 `LIVE:pins.json` 或 `LIVE:rules/AGENTS.md` 存在差异 | 刚修改了置顶或人设规则但尚未刷新本地镜像目录 `vaultDir` | 提示用户运行自己的镜像同步脚本刷新 `vaultDir`，若未主动修改则立刻核实文件变动 |
 | 升级覆盖了旧版 v1.0–v1.3 后担心数据丢失 | 未覆盖用户数据文件时完全无损 | `loadState` 与 `normalizeConfig` 会自动无损迁移旧档（平滑兼容并剥离旧版残留字段）；若误覆盖 `AGENTS.md`，可用面板 **`恢复上一版`** 找回 |
-| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/context-guard.mjs`、`lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`rules/mood-pulse-guide.md`、`BOTTLE_LETTER.md` 等文件均已复制到目标目录 |
+| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/behavior.mjs`、`lib/continuous.mjs`、`lib/sessions.mjs`、`lib/context-guard.mjs`、`lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`rules/mood-pulse-guide.md`、`BOTTLE_LETTER.md` 等文件均已复制到目标目录 |
 
 ---
 

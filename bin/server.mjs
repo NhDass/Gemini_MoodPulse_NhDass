@@ -7,7 +7,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { loadConfig, saveConfig } from '../lib/config.mjs'
+import {
+  VALID_BEHAVIOR_INTENSITIES,
+  VALID_BEHAVIOR_SCOPES,
+  loadConfig,
+  saveConfig,
+} from '../lib/config.mjs'
+import { evaluateBehaviorDrive } from '../lib/behavior.mjs'
+import { setContinuousSession } from '../lib/continuous.mjs'
 import {
   BODY_PARTS,
   DIMENSIONS,
@@ -49,9 +56,13 @@ import {
   readPersonaExample,
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
+import {
+  fetchLiveAntigravitySessions,
+  mergeSessionsList,
+} from '../lib/sessions.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
-const SERVER_VERSION = '1.3.3'
+const SERVER_VERSION = '1.4.0'
 const APP_URI = 'ui://mood-pulse/settings.html'
 const APP_MIME = 'text/html;profile=mcp-app'
 const SETTINGS_HTML_PATH = path.join(PLUGIN_ROOT, 'ui', 'settings.html')
@@ -156,8 +167,32 @@ export const TOOLS = [
   {
     name: 'mood_settings',
     title: getEntryTitle(),
-    description: 'Open the visual 4-tab settings, pins, persona rules, and live status panel for MoodPulse (心律).',
-    inputSchema: { type: 'object', properties: {} },
+    description:
+      'Open the visual 4-tab settings, pins, persona rules, and live status panel for MoodPulse (心律), or pass optional behavior-drive / continuous-mode parameters to update settings directly without opening the UI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        behaviorDrive: { type: 'boolean', description: 'Optional: enable or disable emotion × desire behavior drive.' },
+        behaviorIntensity: { type: 'string', enum: VALID_BEHAVIOR_INTENSITIES, description: 'Optional: behavior drive intensity (soft, realistic, or strong).' },
+        behaviorScope: { type: 'string', enum: VALID_BEHAVIOR_SCOPES, description: 'Optional: behavior drive scope (all or selected).' },
+        toggleSessionId: { type: 'string', description: 'Optional: session ID to toggle in behaviorSessions (pass "current" for the active session).' },
+        toggleSessionEnabled: { type: 'boolean', description: 'Optional: explicit true/false when toggling toggleSessionId (omitting flips current state).' },
+        setSessionAlias: {
+          type: 'object',
+          description: 'Optional: set or clear a session alias: { id: string, alias: string } (pass "current" as id for active session).',
+          properties: { id: { type: 'string' }, alias: { type: 'string' } },
+          required: ['id'],
+        },
+        continuousEnabled: { type: 'boolean', description: 'Optional: enable or disable continuous companionship mode globally.' },
+        continuousDefaultIntervalSec: { type: 'integer', description: 'Optional: default interval in seconds for continuous mode (30..1800).' },
+        continuousMaxIdleRounds: { type: 'integer', description: 'Optional: safety valve max consecutive unanswered rounds (2..30).' },
+        continuousMaxTotalRounds: { type: 'integer', description: 'Optional: safety valve max total rounds per continuous run (3..100).' },
+        continuousAction: { type: 'string', enum: ['start', 'stop', 'update'], description: 'Optional: start, stop, or update continuous mode for continuousSessionId (defaults to "current").' },
+        continuousSessionId: { type: 'string', description: 'Optional: target session ID for continuousAction (defaults to "current").' },
+        continuousIntervalSec: { type: 'integer', description: 'Optional: interval in seconds for continuousAction start/update (30..1800).' },
+        continuousTopic: { type: 'string', description: 'Optional: short topic label (<= 48 chars) for continuousAction.' },
+      },
+    },
     _meta: {
       ui: { resourceUri: APP_URI },
       'com.google.antigravity/ui': {
@@ -177,7 +212,21 @@ export const TOOLS = [
   {
     name: 'app_save_config',
     description: 'App-only: save toggle switches and custom labels/limits.',
-    inputSchema: { type: 'object', additionalProperties: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        behaviorDrive: { type: 'boolean' },
+        behaviorIntensity: { type: 'string', enum: VALID_BEHAVIOR_INTENSITIES },
+        behaviorScope: { type: 'string', enum: VALID_BEHAVIOR_SCOPES },
+        behaviorSessions: { type: 'array', items: { type: 'string' } },
+        sessionAliases: { type: 'object', additionalProperties: { type: 'string' } },
+        continuousEnabled: { type: 'boolean' },
+        continuousDefaultIntervalSec: { type: 'integer' },
+        continuousMaxIdleRounds: { type: 'integer' },
+        continuousMaxTotalRounds: { type: 'integer' },
+      },
+      additionalProperties: true,
+    },
     _meta: { ui: { visibility: ['app'] } },
   },
   {
@@ -249,6 +298,23 @@ export const TOOLS = [
         action: { type: 'string', enum: ['add', 'remove'] },
         text: { type: 'string' },
         at: { type: 'string' },
+      },
+      required: ['action'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'app_session_action',
+    description: 'App-only: manage per-session behavior drive checklist, aliases, manual IDs, continuous mode start/stop, and live refresh.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['toggle', 'alias', 'add', 'remove', 'refresh', 'continuous_start', 'continuous_stop'] },
+        id: { type: 'string' },
+        enabled: { type: 'boolean' },
+        alias: { type: 'string' },
+        intervalSec: { type: 'integer' },
+        topic: { type: 'string' },
       },
       required: ['action'],
     },
@@ -347,8 +413,36 @@ export function formatCompactMood(state, extra = {}, config = loadConfig()) {
   return { ok: true, tier: evaluated.tier, line: evaluated.line, ...extra }
 }
 
-function buildDashboard(state, config, now = Date.now()) {
+function buildContinuousSessionsView(state, sessions, currentCid) {
+  const sessionById = new Map((Array.isArray(sessions) ? sessions : []).map((s) => [s.id, s]))
+  const map = state?.continuousSessions && typeof state.continuousSessions === 'object' ? state.continuousSessions : {}
+  return Object.entries(map)
+    .filter(([id, entry]) => Boolean(id && entry && typeof entry === 'object'))
+    .map(([id, entry]) => ({
+      id,
+      displayTitle: sessionById.get(id)?.displayTitle || (id.length > 10 ? id.slice(0, 8) : id),
+      isCurrent: Boolean(currentCid && id === currentCid),
+      ...entry,
+    }))
+    .sort((a, b) => {
+      if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1
+      return (b.lastTickAt || 0) - (a.lastTickAt || 0)
+    })
+}
+
+function buildDashboard(state, config, now = Date.now(), liveSessions = []) {
   const summary = formatMoodSummary(state, 30, config, now)
+  const sessions = mergeSessionsList({ liveSessions, state, config })
+  const currentCid = String(state?.lastActiveConversationId || '').trim()
+  const behaviorEval = evaluateBehaviorDrive(state, {
+    config,
+    conversationId: currentCid,
+    now,
+  })
+  const matchedSession = currentCid ? sessions.find((s) => s.id === currentCid) : null
+  const sessionLabel = matchedSession?.displayTitle || (currentCid ? currentCid.slice(0, 8) : '')
+  const continuousSessions = buildContinuousSessionsView(state, sessions, currentCid)
   return {
     config,
     summary,
@@ -356,7 +450,131 @@ function buildDashboard(state, config, now = Date.now()) {
     fulfilledWishes: summary.fulfilledWishes,
     pins: listPins().pins,
     persona: getPersonaSummary(),
+    sessions,
+    continuousSessions,
+    behavior: {
+      enabled: Boolean(config.enabled && config.behaviorDrive),
+      active: behaviorEval.active,
+      scope: config.behaviorScope,
+      intensity: config.behaviorIntensity,
+      conversationId: currentCid,
+      sessionLabel,
+      cadenceTurns: behaviorEval.cadenceTurns,
+      emotionLevel: behaviorEval.emotionLevel,
+      desireLevel: behaviorEval.desireLevel,
+      bodyLevel: behaviorEval.bodyLevel,
+      composite: behaviorEval.composite,
+      tag: behaviorEval.tag || '',
+      summary: behaviorEval.summary || '',
+      notice: behaviorEval.notice || '',
+    },
   }
+}
+
+export async function enrichDashboardSessions(dashboard, state, config, fetchOpts) {
+  try {
+    if (!dashboard || typeof dashboard !== 'object') return dashboard
+    const liveSessions = await fetchLiveAntigravitySessions(fetchOpts)
+    const effConfig = dashboard.config || config || loadConfig()
+    const sessions = mergeSessionsList({ liveSessions, state, config: effConfig })
+    dashboard.sessions = sessions
+    const currentCid = String(state?.lastActiveConversationId || dashboard.behavior?.conversationId || '').trim()
+    dashboard.continuousSessions = buildContinuousSessionsView(state, sessions, currentCid)
+    if (dashboard.behavior && dashboard.behavior.conversationId) {
+      const hit = sessions.find((s) => s.id === dashboard.behavior.conversationId)
+      if (hit?.displayTitle) {
+        dashboard.behavior.sessionLabel = hit.displayTitle
+      }
+    }
+    return dashboard
+  } catch {
+    return dashboard
+  }
+}
+
+function resolveSessionTargetId(rawId, settled) {
+  const clean = String(rawId || '').trim()
+  if (!clean) throw new Error('Missing session id')
+  if (clean === 'current') {
+    const activeCid = String(settled?.lastActiveConversationId || '').trim()
+    if (!activeCid) throw new Error('No active conversationId recorded yet')
+    return activeCid
+  }
+  return clean
+}
+
+function hasSettingsWriteArgs(args) {
+  if (!args || typeof args !== 'object') return false
+  return (
+    typeof args.behaviorDrive === 'boolean' ||
+    typeof args.behaviorIntensity === 'string' ||
+    typeof args.behaviorScope === 'string' ||
+    (typeof args.toggleSessionId === 'string' && args.toggleSessionId.trim().length > 0) ||
+    Boolean(args.setSessionAlias && typeof args.setSessionAlias === 'object') ||
+    typeof args.continuousEnabled === 'boolean' ||
+    typeof args.continuousDefaultIntervalSec === 'number' ||
+    typeof args.continuousMaxIdleRounds === 'number' ||
+    typeof args.continuousMaxTotalRounds === 'number' ||
+    (typeof args.continuousAction === 'string' && args.continuousAction.trim().length > 0)
+  )
+}
+
+function applyBehaviorSettingsArgs(config, settled, args = {}, now = Date.now()) {
+  if (!hasSettingsWriteArgs(args)) {
+    return { changed: false, config, state: settled, stateChanged: false }
+  }
+  const patch = {}
+  if (typeof args.behaviorDrive === 'boolean') patch.behaviorDrive = args.behaviorDrive
+  if (typeof args.behaviorIntensity === 'string') patch.behaviorIntensity = args.behaviorIntensity
+  if (typeof args.behaviorScope === 'string') patch.behaviorScope = args.behaviorScope
+  if (typeof args.continuousEnabled === 'boolean') patch.continuousEnabled = args.continuousEnabled
+  if (typeof args.continuousDefaultIntervalSec === 'number' && Number.isFinite(args.continuousDefaultIntervalSec)) {
+    patch.continuousDefaultIntervalSec = args.continuousDefaultIntervalSec
+  }
+  if (typeof args.continuousMaxIdleRounds === 'number' && Number.isFinite(args.continuousMaxIdleRounds)) {
+    patch.continuousMaxIdleRounds = args.continuousMaxIdleRounds
+  }
+  if (typeof args.continuousMaxTotalRounds === 'number' && Number.isFinite(args.continuousMaxTotalRounds)) {
+    patch.continuousMaxTotalRounds = args.continuousMaxTotalRounds
+  }
+  if (typeof args.toggleSessionId === 'string' && args.toggleSessionId.trim()) {
+    const targetId = resolveSessionTargetId(args.toggleSessionId, settled)
+    const curList = Array.isArray(config.behaviorSessions) ? [...config.behaviorSessions] : []
+    const exists = curList.includes(targetId)
+    const wantEnabled = typeof args.toggleSessionEnabled === 'boolean' ? args.toggleSessionEnabled : !exists
+    if (wantEnabled && !exists) curList.push(targetId)
+    else if (!wantEnabled && exists) curList.splice(curList.indexOf(targetId), 1)
+    patch.behaviorSessions = curList
+  }
+  if (args.setSessionAlias && typeof args.setSessionAlias === 'object') {
+    const targetId = resolveSessionTargetId(args.setSessionAlias.id, settled)
+    const nextAliases = { ...(config.sessionAliases || {}) }
+    const cleanAlias = typeof args.setSessionAlias.alias === 'string'
+      ? args.setSessionAlias.alias.trim().slice(0, 40)
+      : ''
+    if (cleanAlias) nextAliases[targetId] = cleanAlias
+    else delete nextAliases[targetId]
+    patch.sessionAliases = nextAliases
+  }
+  const nextConfig = Object.keys(patch).length > 0 ? saveConfig(patch) : config
+  let nextState = settled
+  let stateChanged = false
+  if (typeof args.continuousAction === 'string' && args.continuousAction.trim()) {
+    const targetId = resolveSessionTargetId(args.continuousSessionId || 'current', settled)
+    const res = setContinuousSession(settled, {
+      conversationId: targetId,
+      action: args.continuousAction.trim(),
+      intervalSec: args.continuousIntervalSec,
+      maxIdleRounds: args.continuousMaxIdleRounds,
+      maxTotalRounds: args.continuousMaxTotalRounds,
+      topic: args.continuousTopic,
+      config: nextConfig,
+      now,
+    })
+    nextState = res.state
+    stateChanged = true
+  }
+  return { changed: true, config: nextConfig, state: nextState, stateChanged }
 }
 
 export function handleToolCall(name, args = {}) {
@@ -365,13 +583,75 @@ export function handleToolCall(name, args = {}) {
   const statePath = resolveStatePath()
   const settled = advanceTime(loadState(statePath, now, config), now, config)
 
-  if (name === 'mood_settings' || name === 'app_get_dashboard') {
+  if (name === 'mood_settings') {
+    const applied = applyBehaviorSettingsArgs(config, settled, args, now)
+    saveState(applied.state, statePath)
+    return buildDashboard(applied.state, applied.config, now)
+  }
+  if (name === 'app_get_dashboard') {
     saveState(settled, statePath)
     return buildDashboard(settled, config, now)
   }
   if (name === 'app_save_config') {
     const nextConfig = saveConfig(args || {})
     return buildDashboard(settled, nextConfig, now)
+  }
+  if (name === 'app_session_action') {
+    const action = args.action
+    if (action === 'refresh') {
+      return buildDashboard(settled, config, now)
+    }
+    if (action === 'toggle') {
+      const targetId = resolveSessionTargetId(args.id, settled)
+      const curList = Array.isArray(config.behaviorSessions) ? [...config.behaviorSessions] : []
+      const exists = curList.includes(targetId)
+      const wantEnabled = typeof args.enabled === 'boolean' ? args.enabled : !exists
+      if (wantEnabled && !exists) curList.push(targetId)
+      else if (!wantEnabled && exists) curList.splice(curList.indexOf(targetId), 1)
+      const nextConfig = saveConfig({ behaviorSessions: curList })
+      return buildDashboard(settled, nextConfig, now)
+    }
+    if (action === 'alias') {
+      const targetId = resolveSessionTargetId(args.id, settled)
+      const nextAliases = { ...(config.sessionAliases || {}) }
+      const cleanAlias = typeof args.alias === 'string' ? args.alias.trim().slice(0, 40) : ''
+      if (cleanAlias) nextAliases[targetId] = cleanAlias
+      else delete nextAliases[targetId]
+      const nextConfig = saveConfig({ sessionAliases: nextAliases })
+      return buildDashboard(settled, nextConfig, now)
+    }
+    if (action === 'add') {
+      const targetId = resolveSessionTargetId(args.id, settled)
+      const curList = Array.isArray(config.behaviorSessions) ? [...config.behaviorSessions] : []
+      if (args.enabled !== false && !curList.includes(targetId)) curList.push(targetId)
+      const nextAliases = { ...(config.sessionAliases || {}) }
+      const cleanAlias = typeof args.alias === 'string' ? args.alias.trim().slice(0, 40) : ''
+      if (cleanAlias) nextAliases[targetId] = cleanAlias
+      const nextConfig = saveConfig({ behaviorSessions: curList, sessionAliases: nextAliases })
+      return buildDashboard(settled, nextConfig, now)
+    }
+    if (action === 'remove') {
+      const targetId = resolveSessionTargetId(args.id, settled)
+      const curList = (Array.isArray(config.behaviorSessions) ? config.behaviorSessions : []).filter((x) => x !== targetId)
+      const nextAliases = { ...(config.sessionAliases || {}) }
+      delete nextAliases[targetId]
+      const nextConfig = saveConfig({ behaviorSessions: curList, sessionAliases: nextAliases })
+      return buildDashboard(settled, nextConfig, now)
+    }
+    if (action === 'continuous_start' || action === 'continuous_stop') {
+      const targetId = resolveSessionTargetId(args.id || 'current', settled)
+      const res = setContinuousSession(settled, {
+        conversationId: targetId,
+        action: action === 'continuous_start' ? 'start' : 'stop',
+        intervalSec: args.intervalSec,
+        topic: args.topic,
+        config,
+        now,
+      })
+      saveState(res.state, statePath)
+      return buildDashboard(res.state, config, now)
+    }
+    throw new Error(`Unsupported app session action: ${action}`)
   }
   if (name === 'app_body_action') {
     let next = settled
@@ -697,12 +977,39 @@ async function main() {
           : t)
         sendJsonRpc({ jsonrpc: '2.0', id, result: { tools: dynamicTools } })
       } else if (method === 'tools/call') {
-        const out = handleToolCall(params?.name, params?.arguments || {})
-        const isUiTool = params?.name === 'mood_settings' || params?.name?.startsWith('app_')
-        const result = { content: [{ type: 'text', text: params?.name === 'mood_settings' ? '已打开心律设置面板' : JSON.stringify(out) }] }
+        const toolName = params?.name
+        const toolArgs = params?.arguments || {}
+        const out = handleToolCall(toolName, toolArgs)
+        if (['mood_settings', 'app_get_dashboard', 'app_save_config', 'app_session_action'].includes(toolName)) {
+          const effCfg = out?.config || loadConfig()
+          await enrichDashboardSessions(out, loadState(resolveStatePath(), Date.now(), effCfg), effCfg)
+        }
+        const isUiTool = toolName === 'mood_settings' || toolName?.startsWith('app_')
+        let textContent
+        if (toolName === 'mood_settings') {
+          textContent = hasSettingsWriteArgs(toolArgs)
+            ? JSON.stringify({
+                ok: true,
+                behaviorDrive: out?.config?.behaviorDrive,
+                behaviorIntensity: out?.config?.behaviorIntensity,
+                behaviorScope: out?.config?.behaviorScope,
+                behaviorSessions: out?.config?.behaviorSessions,
+                sessionAliases: out?.config?.sessionAliases,
+                continuousEnabled: out?.config?.continuousEnabled,
+                continuousDefaultIntervalSec: out?.config?.continuousDefaultIntervalSec,
+                continuousMaxIdleRounds: out?.config?.continuousMaxIdleRounds,
+                continuousMaxTotalRounds: out?.config?.continuousMaxTotalRounds,
+                behavior: out?.behavior,
+                continuousSessions: out?.continuousSessions,
+              })
+            : '已打开心律设置面板'
+        } else {
+          textContent = JSON.stringify(out)
+        }
+        const result = { content: [{ type: 'text', text: textContent }] }
         if (isUiTool) result.structuredContent = out
         sendJsonRpc({ jsonrpc: '2.0', id, result })
-        if (params?.name === 'app_save_config' && params?.arguments && typeof params.arguments.selfName === 'string') {
+        if (toolName === 'app_save_config' && toolArgs && typeof toolArgs.selfName === 'string') {
           sendJsonRpc({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
         }
       } else {

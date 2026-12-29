@@ -11,9 +11,12 @@ import {
   saveState,
   syncCrossWindowNotes,
 } from '../lib/mood.mjs'
+import { consumeBehaviorScopeTip, evaluateBehaviorDrive } from '../lib/behavior.mjs'
 import { evaluateContextGuard } from '../lib/context-guard.mjs'
+import { stepContinuousMode } from '../lib/continuous.mjs'
 import { evaluatePinRehydration, inspectTranscriptTail } from '../lib/pins.mjs'
 import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
+import { recordKnownSession } from '../lib/sessions.mjs'
 import { injectStep, readStdinJson, writeStdoutJson } from './hook-utils.mjs'
 import { isSubagentSession } from './on-session-start.mjs'
 
@@ -112,6 +115,10 @@ function main() {
       }
     }
 
+    const prevWaitMinutes = workingState.lastUserAt
+      ? Math.max(0, Math.round((now - workingState.lastUserAt) / 60_000))
+      : 0
+
     const processed = processUserInput(workingState, {
       text: userText,
       conversationId,
@@ -160,15 +167,43 @@ function main() {
       process.exit(0)
     }
 
-    const decision = decideInjection(processed.state, {
+    const stateWithSession = (isRealUserInput && conversationId)
+      ? recordKnownSession(processed.state, { conversationId, text: userText, now })
+      : processed.state
+
+    const contRes = stepContinuousMode(stateWithSession, {
+      conversationId,
+      userText,
+      isRealUserInput,
+      config,
+      now,
+    })
+
+    const behavior = evaluateBehaviorDrive(contRes.state, {
+      config,
+      conversationId,
+      now,
+      prevWaitMinutes,
+    })
+
+    const decision = decideInjection(contRes.state, {
       maxDelta: processed.maxDelta,
       now,
       config,
+      cadenceTurns: behavior.cadenceTurns,
+      hasBehaviorNotice: Boolean(behavior.active && behavior.notice),
+      behaviorEval: behavior,
+    })
+
+    const tipRes = consumeBehaviorScopeTip(decision.state, {
+      config,
+      behaviorEval: behavior,
+      willInject: Boolean(decision.shouldInject && behavior.active && behavior.notice),
     })
 
     const synced = config.crossWindowNotes
-      ? syncCrossWindowNotes(decision.state, { conversationId, now, maxNotes: 3 })
-      : { state: decision.state, notice: '', notes: [] }
+      ? syncCrossWindowNotes(tipRes.state, { conversationId, now, maxNotes: 3 })
+      : { state: tipRes.state, notice: '', notes: [] }
 
     const pinRes = config.pinRehydration
       ? evaluatePinRehydration(synced.state, {
@@ -197,6 +232,15 @@ function main() {
     if (decision.shouldInject && config.bodyEnabled && config.bodyNotice) {
       const bn = formatBodyNotice(ctxRes.state, now, config)
       if (bn) parts.push(bn)
+    }
+    if (decision.shouldInject && behavior.active && behavior.notice) {
+      parts.push(behavior.notice)
+    }
+    if (tipRes.triggered && tipRes.notice) {
+      parts.push(tipRes.notice)
+    }
+    if (contRes.notice) {
+      parts.push(contRes.notice)
     }
     if (synced.notice) {
       parts.push(synced.notice)

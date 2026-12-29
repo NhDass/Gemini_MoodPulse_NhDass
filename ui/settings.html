@@ -724,6 +724,250 @@
     }
     .body-settings-drawer.open { display: flex; }
 
+    .behavior-hero-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .behavior-status-pill {
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+    }
+    .behavior-status-pill.is-on {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: var(--ok);
+    }
+    .behavior-status-pill.is-composite {
+      background: var(--accent-soft);
+      border-color: rgba(244, 114, 182, 0.42);
+      color: var(--accent);
+    }
+    .behavior-active-hint {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .continuous-hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--warn);
+      font-weight: 500;
+    }
+    .continuous-stop-mini {
+      appearance: none;
+      background: rgba(251, 113, 133, 0.22);
+      color: var(--danger);
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      border-radius: 999px;
+      padding: 0 7px;
+      font-size: 10px;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+    .continuous-stop-mini:hover {
+      background: var(--danger);
+      color: #161015;
+    }
+    .behavior-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .behavior-split-tip {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(244, 114, 182, 0.08);
+      border: 1px solid rgba(244, 114, 182, 0.26);
+    }
+    .seg-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .seg-label { font-size: 12px; color: var(--muted); }
+    .seg-group {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+    }
+    .seg-btn {
+      appearance: none;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(244, 114, 182, 0.38);
+      font-weight: 500;
+    }
+    .sessions-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .sessions-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .session-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .session-row {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .session-row.is-enabled { border-color: rgba(244, 114, 182, 0.32); }
+    .session-check {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .session-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .session-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .session-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .session-current-tag {
+      font-size: 10px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--ok);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .session-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .session-id-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      opacity: 0.85;
+    }
+    .session-ops {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .session-alias-edit {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 4px;
+    }
+    .session-alias-edit input {
+      flex: 1;
+      min-width: 0;
+      padding: 3px 7px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--text);
+    }
+    .session-manual-add {
+      display: grid;
+      grid-template-columns: 1.25fr 0.9fr auto;
+      gap: 6px;
+      align-items: center;
+      padding-top: 4px;
+    }
+    @media (max-width: 480px) {
+      .session-manual-add { grid-template-columns: 1fr; }
+    }
+    .session-manual-add input {
+      padding: 5px 8px;
+      font-size: 11.5px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+    }
+    .continuous-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 480px) {
+      .continuous-grid { grid-template-columns: 1fr; }
+    }
+    .continuous-running-row {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), var(--card-2));
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
     .toast {
       position: fixed;
       right: 16px;
@@ -788,6 +1032,14 @@
           <span class="card-sub" id="moodBannerWait"></span>
         </div>
         <div class="mood-line" id="moodLine">正在读取最新状态…</div>
+        <div class="behavior-hero-strip" id="behaviorHeroStrip">
+          <span class="behavior-status-pill" id="behaviorStatusPill">行为驱动：读取中</span>
+          <span class="continuous-hero-badge" id="continuousHeroBadge" style="display:none;">
+            <span id="continuousHeroText">⏱ 持续模式</span>
+            <button type="button" class="continuous-stop-mini" id="btnStopCurrentContinuous" title="停止当前会话的持续陪伴模式">停止</button>
+          </span>
+          <span class="behavior-active-hint" id="behaviorActiveHint" style="display:none;"></span>
+        </div>
       </div>
 
       <div class="card" id="ledgerCard">
@@ -986,6 +1238,104 @@
 
     <!-- Page 4: 开关与设置 -->
     <div class="tab-panel" id="panel-settings" data-panel="settings">
+      <div class="card" id="behaviorCard">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🎭 情绪与内生欲望 · 行为驱动</div>
+            <div class="card-sub">按情绪与可选内生节律真实驱动回复长短、哄人门槛与主动度，支持按会话精准勾选</div>
+          </div>
+          <label class="body-privacy-toggle" title="启用情绪与内生欲望行为驱动">
+            <span id="lblBehaviorDrive">已开启</span>
+            <span class="switch">
+              <input type="checkbox" id="chkBehaviorDrive" />
+              <span class="slider"></span>
+            </span>
+          </label>
+        </div>
+        <div class="behavior-controls" id="behaviorControlsWrap">
+          <div class="behavior-split-tip" id="behaviorSplitTip">
+            💡 <strong>分窗建议</strong>：默认对全部会话开箱生效；若你同时用于写代码/办公与日常陪伴，建议切为「仅选定会话」并仅勾选聊天窗口，做到工作清醒冷静、陪伴自然有脾气。
+          </div>
+          <div class="seg-row">
+            <span class="seg-label">行为驱动烈度</span>
+            <div class="seg-group" role="group" aria-label="行为驱动烈度">
+              <button type="button" class="seg-btn" data-bintensity="soft">柔和</button>
+              <button type="button" class="seg-btn" data-bintensity="realistic">真实（推荐）</button>
+              <button type="button" class="seg-btn" data-bintensity="strong">强烈</button>
+            </div>
+          </div>
+          <div class="seg-row">
+            <span class="seg-label">生效范围</span>
+            <div class="seg-group" role="group" aria-label="行为驱动生效范围">
+              <button type="button" class="seg-btn" data-bscope="all">全部会话</button>
+              <button type="button" class="seg-btn" data-bscope="selected">仅选定会话</button>
+            </div>
+          </div>
+          <div class="sessions-wrap" id="behaviorSessionsWrap">
+            <div class="sessions-head">
+              <span class="card-sub" id="behaviorSessionsMeta">勾选需要开启行为驱动的会话</span>
+              <button type="button" class="btn btn-sm" id="btnRefreshSessions">刷新列表</button>
+            </div>
+            <div class="session-list" id="behaviorSessionsList"></div>
+            <div class="session-manual-add">
+              <input id="manualSessionId" placeholder="手动添加会话 ID (UUID)…" maxlength="80" />
+              <input id="manualSessionAlias" placeholder="备注名（可选）" maxlength="40" />
+              <button type="button" class="btn btn-primary btn-sm" id="btnAddSession">添加</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="continuousCard">
+        <div class="card-head">
+          <div>
+            <div class="card-title">⏱️ 持续陪伴模式（自动续接）</div>
+            <div class="card-sub">自然口语自动拉起续接闹钟、插话不断链、连续无回应安全阀自动温柔收尾</div>
+          </div>
+          <label class="body-privacy-toggle" title="启用持续陪伴模式">
+            <span id="lblContinuousEnabled">已开启</span>
+            <span class="switch">
+              <input type="checkbox" id="chkContinuousEnabled" />
+              <span class="slider"></span>
+            </span>
+          </label>
+        </div>
+        <div class="behavior-controls" id="continuousControlsWrap">
+          <div class="seg-row">
+            <span class="seg-label">默认续接间隔</span>
+            <div class="seg-group" role="group" aria-label="默认续接间隔快选">
+              <button type="button" class="seg-btn" data-cinterval="60">60s</button>
+              <button type="button" class="seg-btn" data-cinterval="120">120s</button>
+              <button type="button" class="seg-btn" data-cinterval="180">180s</button>
+              <button type="button" class="seg-btn" data-cinterval="300">300s</button>
+            </div>
+          </div>
+          <div class="continuous-grid" id="continuousFormGrid">
+            <div class="field">
+              <label for="f_continuousInterval">默认间隔 (秒, 30–1800)</label>
+              <input id="f_continuousInterval" type="number" min="30" max="1800" step="10" value="120" />
+            </div>
+            <div class="field">
+              <label for="f_continuousMaxIdle">无回应自动停 (轮, 2–30)</label>
+              <input id="f_continuousMaxIdle" type="number" min="2" max="30" step="1" value="6" />
+            </div>
+            <div class="field">
+              <label for="f_continuousMaxTotal">单次上限 (轮, 3–100)</label>
+              <input id="f_continuousMaxTotal" type="number" min="3" max="100" step="1" value="20" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveContinuousForm">保存持续参数</button>
+          </div>
+          <div class="sessions-wrap">
+            <div class="sessions-head">
+              <span class="card-sub" id="continuousSessionsMeta">正在运行的持续陪伴会话</span>
+            </div>
+            <div class="session-list" id="continuousSessionsList"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <span class="card-title">功能开关（实时生效，无需重启）</span>
@@ -1094,6 +1444,18 @@
       let curNotes = [];
       let confirmDeleteNoteKey = "";
       let confirmDeleteNoteTimer = null;
+      let curSessions = [];
+      let curBehavior = null;
+      let curContinuousSessions = [];
+      let curActiveContinuousId = "";
+      let continuousFormInitialized = false;
+      let editingSessionAliasId = "";
+
+      const BEHAVIOR_INTENSITY_LABELS = {
+        soft: "柔和",
+        realistic: "真实",
+        strong: "强烈",
+      };
 
       function esc(s) {
         return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1245,8 +1607,18 @@
         return Boolean(noteAddOpen || (ae && ae.closest && ae.closest("#noteAddForm")));
       }
 
+      function isEditingBehavior() {
+        const ae = document.activeElement;
+        return Boolean(editingSessionAliasId || (ae && ae.closest && ae.closest("#behaviorCard")));
+      }
+
+      function isEditingContinuous() {
+        const ae = document.activeElement;
+        return Boolean(ae && ae.closest && ae.closest("#continuousFormGrid"));
+      }
+
       function isUserEditingForm() {
-        return isEditingForm() || isEditingBodyForm() || isEditingPins() || isEditingPersona() || isEditingWishForm() || isEditingNoteForm();
+        return isEditingForm() || isEditingBodyForm() || isEditingPins() || isEditingPersona() || isEditingWishForm() || isEditingNoteForm() || isEditingBehavior() || isEditingContinuous();
       }
 
       function setBodySettingsOpen(open) {
@@ -1734,6 +2106,276 @@
         });
       }
 
+      function renderBehaviorHero(behavior, cfg) {
+        const pillEl = document.getElementById("behaviorStatusPill");
+        const hintEl = document.getElementById("behaviorActiveHint");
+        if (!pillEl || !hintEl) return;
+        const enabled = Boolean(cfg && cfg.enabled && cfg.behaviorDrive);
+        const intensityLbl = BEHAVIOR_INTENSITY_LABELS[cfg && cfg.behaviorIntensity] || "真实";
+        pillEl.classList.remove("is-on", "is-composite");
+        if (!enabled) {
+          pillEl.textContent = "行为驱动：已关闭";
+          hintEl.style.display = "none";
+          hintEl.textContent = "";
+          return;
+        }
+        const b = behavior || {};
+        if (b.active) {
+          const scopeLabel = b.scope === "all"
+            ? "全部会话"
+            : (b.sessionLabel || "当前会话");
+          pillEl.textContent = `行为驱动：${scopeLabel}已开 · ${intensityLbl}`;
+          pillEl.classList.add(b.composite ? "is-composite" : "is-on");
+          if (b.tag) {
+            hintEl.textContent = `当前牵引 · ${b.summary || b.tag}`;
+            hintEl.style.display = "inline";
+          } else {
+            hintEl.style.display = "none";
+            hintEl.textContent = "";
+          }
+        } else {
+          const sessNote = b.sessionLabel ? `${b.sessionLabel}未启用` : "当前会话未启用";
+          pillEl.textContent = `行为驱动：${sessNote}`;
+          hintEl.style.display = "none";
+          hintEl.textContent = "";
+        }
+      }
+
+      function renderContinuousHero(continuousList, cfg) {
+        const badgeEl = document.getElementById("continuousHeroBadge");
+        const textEl = document.getElementById("continuousHeroText");
+        if (!badgeEl || !textEl) return;
+        const list = Array.isArray(continuousList) ? continuousList : [];
+        const activeCur = list.find((x) => x.active && x.isCurrent) || list.find((x) => x.active) || null;
+        if (!cfg || !cfg.enabled || !cfg.continuousEnabled || !activeCur) {
+          curActiveContinuousId = "";
+          badgeEl.style.display = "none";
+          return;
+        }
+        curActiveContinuousId = activeCur.id;
+        const who = activeCur.isCurrent ? "" : `${activeCur.displayTitle} · `;
+        textEl.textContent = `⏱ 持续模式 ${who}第 ${activeCur.roundCount}/${activeCur.maxTotalRounds} 轮 · ${activeCur.intervalSec}s`;
+        badgeEl.style.display = "inline-flex";
+      }
+
+      function renderBehaviorCard(cfg, sessions, opts = {}) {
+        const chk = document.getElementById("chkBehaviorDrive");
+        const lbl = document.getElementById("lblBehaviorDrive");
+        const wrap = document.getElementById("behaviorControlsWrap");
+        const sessWrap = document.getElementById("behaviorSessionsWrap");
+        const metaEl = document.getElementById("behaviorSessionsMeta");
+        const listEl = document.getElementById("behaviorSessionsList");
+        if (!chk || !wrap || !listEl) return;
+
+        const isOn = Boolean(cfg && cfg.behaviorDrive);
+        const intensity = (cfg && cfg.behaviorIntensity) || "realistic";
+        const scope = (cfg && cfg.behaviorScope) || "all";
+
+        chk.checked = isOn;
+        if (lbl) lbl.textContent = isOn ? "已开启" : "已关闭";
+        wrap.style.opacity = isOn ? "1" : "0.55";
+
+        document.querySelectorAll("button[data-bintensity]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.bintensity === intensity);
+        });
+        document.querySelectorAll("button[data-bscope]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.bscope === scope);
+        });
+
+        if (sessWrap) sessWrap.style.display = scope === "selected" ? "flex" : "none";
+
+        const list = Array.isArray(sessions) ? sessions : [];
+        curSessions = list;
+        const enabledCount = list.filter((x) => x.enabled).length;
+        if (metaEl) {
+          metaEl.textContent = list.length > 0
+            ? `已勾选 ${enabledCount} / ${list.length} 个会话`
+            : "暂无记录会话，可在下方手动添加会话 ID";
+        }
+
+        if (!opts.forceSessions && isEditingBehavior()) return;
+
+        if (list.length === 0) {
+          listEl.innerHTML = `<span class="empty">还没有发现的会话记录，发过消息的窗口会自动出现在这里，也可在下方手动添加。</span>`;
+          return;
+        }
+
+        listEl.innerHTML = list.map((s) => {
+          const shortId = s.id.length > 12 ? s.id.slice(0, 8) : s.id;
+          const isEditingThis = editingSessionAliasId === s.id;
+          const subBits = [`<span class="session-id-mono" title="${esc(s.id)}">${esc(shortId)}</span>`];
+          if (s.title && s.alias && s.title !== s.alias) {
+            subBits.push(`<span>原标题：${esc(s.title)}</span>`);
+          } else if (s.preview && s.preview !== s.displayTitle) {
+            subBits.push(`<span>${esc(s.preview)}</span>`);
+          }
+          if (s.lastSeenAt > 0) subBits.push(`<span>${esc(fmtRel(s.lastSeenAt))}</span>`);
+          const aliasEditorHtml = isEditingThis
+            ? `<div class="session-alias-edit">
+                <input type="text" maxlength="40" id="sessAliasInput" value="${esc(s.alias || s.title || "")}" placeholder="输入会话备注名（留空清除）" />
+                <button type="button" class="wish-icon-btn ok" data-sact="save-alias" data-id="${esc(s.id)}" title="保存备注">✓</button>
+                <button type="button" class="wish-icon-btn" data-sact="cancel-alias" data-id="${esc(s.id)}" title="取消">×</button>
+              </div>`
+            : "";
+          return `<div class="session-row${s.enabled ? " is-enabled" : ""}" data-session-id="${esc(s.id)}">
+            <input type="checkbox" class="session-check" data-sess-toggle="${esc(s.id)}" ${s.enabled ? "checked" : ""} />
+            <div class="session-main">
+              <div class="session-title-line">
+                <span class="session-title">${esc(s.displayTitle)}</span>
+                ${s.isCurrent ? `<span class="session-current-tag">当前</span>` : ""}
+              </div>
+              <div class="session-sub">${subBits.join(" · ")}</div>
+              ${aliasEditorHtml}
+            </div>
+            <div class="session-ops">
+              <button type="button" class="wish-icon-btn edit" data-sact="edit-alias" data-id="${esc(s.id)}" title="修改备注名">✎</button>
+              ${(s.source === "manual" || s.alias || s.enabled) ? `<button type="button" class="wish-icon-btn danger" data-sact="remove" data-id="${esc(s.id)}" title="移除勾选与备注">×</button>` : ""}
+            </div>
+          </div>`;
+        }).join("");
+
+        listEl.querySelectorAll("input[data-sess-toggle]").forEach((cb) => {
+          cb.addEventListener("change", async () => {
+            const id = cb.dataset.sessToggle;
+            try {
+              const out = await callTool("app_session_action", { action: "toggle", id, enabled: cb.checked });
+              if (out) {
+                render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+                toast(cb.checked ? "已为该会话开启行为驱动" : "已关闭该会话行为驱动");
+              }
+            } catch (e) { toast("切换失败：" + e.message); }
+          });
+        });
+
+        async function commitSessionAlias(id) {
+          const inp = document.getElementById("sessAliasInput");
+          const alias = inp ? inp.value.trim() : "";
+          editingSessionAliasId = "";
+          try {
+            const out = await callTool("app_session_action", { action: "alias", id, alias });
+            if (out) {
+              render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+              toast(alias ? "已保存会话备注" : "已清除会话备注");
+            }
+          } catch (e) { toast("保存备注失败：" + e.message); }
+        }
+
+        const aliasInp = document.getElementById("sessAliasInput");
+        if (aliasInp) {
+          aliasInp.focus();
+          aliasInp.select();
+          aliasInp.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") { ev.preventDefault(); commitSessionAlias(editingSessionAliasId); }
+            else if (ev.key === "Escape") { editingSessionAliasId = ""; renderBehaviorCard(curConfig, curSessions, { forceSessions: true }); }
+          });
+        }
+
+        listEl.querySelectorAll("button[data-sact]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.dataset.sact;
+            const id = btn.dataset.id;
+            if (act === "edit-alias") {
+              editingSessionAliasId = editingSessionAliasId === id ? "" : id;
+              renderBehaviorCard(curConfig, curSessions, { forceSessions: true });
+              return;
+            }
+            if (act === "cancel-alias") {
+              editingSessionAliasId = "";
+              renderBehaviorCard(curConfig, curSessions, { forceSessions: true });
+              return;
+            }
+            if (act === "save-alias") { await commitSessionAlias(id); return; }
+            if (act === "remove") {
+              editingSessionAliasId = "";
+              try {
+                const out = await callTool("app_session_action", { action: "remove", id });
+                if (out) {
+                  render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+                  toast("已移除该会话配置");
+                }
+              } catch (e) { toast("移除失败：" + e.message); }
+            }
+          });
+        });
+      }
+
+      function renderContinuousCard(cfg, continuousList, opts = {}) {
+        const chk = document.getElementById("chkContinuousEnabled");
+        const lbl = document.getElementById("lblContinuousEnabled");
+        const wrap = document.getElementById("continuousControlsWrap");
+        const metaEl = document.getElementById("continuousSessionsMeta");
+        const listEl = document.getElementById("continuousSessionsList");
+        if (!chk || !wrap || !listEl) return;
+
+        const isOn = cfg ? cfg.continuousEnabled !== false : true;
+        const defInt = (cfg && cfg.continuousDefaultIntervalSec) || 120;
+        const maxIdle = (cfg && cfg.continuousMaxIdleRounds) || 6;
+        const maxTotal = (cfg && cfg.continuousMaxTotalRounds) || 20;
+
+        chk.checked = isOn;
+        if (lbl) lbl.textContent = isOn ? "已开启" : "已关闭";
+        wrap.style.opacity = isOn ? "1" : "0.55";
+
+        document.querySelectorAll("button[data-cinterval]").forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.dataset.cinterval) === Number(defInt));
+        });
+
+        if (!continuousFormInitialized || (!opts.preserveForm && !isEditingContinuous())) {
+          const intEl = document.getElementById("f_continuousInterval");
+          const idleEl = document.getElementById("f_continuousMaxIdle");
+          const totEl = document.getElementById("f_continuousMaxTotal");
+          if (intEl) intEl.value = String(defInt);
+          if (idleEl) idleEl.value = String(maxIdle);
+          if (totEl) totEl.value = String(maxTotal);
+          continuousFormInitialized = true;
+        }
+
+        const list = Array.isArray(continuousList) ? continuousList : [];
+        curContinuousSessions = list;
+        const running = list.filter((x) => x.active);
+        if (metaEl) {
+          metaEl.textContent = running.length > 0
+            ? `运行中的持续陪伴会话（${running.length} 个）`
+            : "当前没有运行中的持续陪伴会话";
+        }
+
+        if (running.length === 0) {
+          listEl.innerHTML = `<span class="empty">说一句「持续模式」「自己接着来」或「每2分钟说一句」即可自动拉起，无人回应达安全阀会自动温柔收尾。</span>`;
+          return;
+        }
+
+        listEl.innerHTML = running.map((c) => {
+          const topicBit = c.topic ? ` · ${esc(c.topic)}` : "";
+          return `<div class="continuous-running-row" data-cont-id="${esc(c.id)}">
+            <div class="session-main">
+              <div class="session-title-line">
+                <span class="session-title">⏱ ${esc(c.displayTitle)}</span>
+                ${c.isCurrent ? `<span class="session-current-tag">当前</span>` : ""}
+              </div>
+              <div class="session-sub">
+                <span>第 ${c.roundCount}/${c.maxTotalRounds} 轮</span>
+                <span>· 无回应 ${c.idleRounds}/${c.maxIdleRounds}</span>
+                <span>· 间隔 ${c.intervalSec}s${topicBit}</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger" data-cstop-id="${esc(c.id)}">停止</button>
+          </div>`;
+        }).join("");
+
+        listEl.querySelectorAll("button[data-cstop-id]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.cstopId;
+            try {
+              const out = await callTool("app_session_action", { action: "continuous_stop", id });
+              if (out) {
+                render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+                toast("已停止该会话的持续陪伴模式");
+              }
+            } catch (e) { toast("停止失败：" + e.message); }
+          });
+        });
+      }
+
       function render(data, opts = {}) {
         if (!data || !data.config || !data.summary) return;
         curConfig = data.config;
@@ -1871,6 +2513,15 @@
             curPersona = data.persona;
           }
         }
+
+        curBehavior = data.behavior || null;
+        renderBehaviorHero(curBehavior, curConfig);
+        const contList = Array.isArray(data.continuousSessions) ? data.continuousSessions : curContinuousSessions;
+        renderContinuousHero(contList, curConfig);
+        renderBehaviorCard(curConfig, Array.isArray(data.sessions) ? data.sessions : curSessions, {
+          forceSessions: Boolean(opts.forceSessions),
+        });
+        renderContinuousCard(curConfig, contList, { preserveForm: Boolean(opts.preserveForm) });
       }
 
       async function silentRefresh(showToast) {
@@ -2299,13 +2950,143 @@
         }
       });
 
+      document.getElementById("chkBehaviorDrive").addEventListener("change", async (ev) => {
+        const checked = Boolean(ev.target && ev.target.checked);
+        try {
+          const out = await callTool("app_save_config", { behaviorDrive: checked });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+            toast(checked ? "已开启行为驱动" : "已关闭行为驱动");
+          }
+        } catch (e) { toast("保存失败：" + e.message); }
+      });
+
+      document.querySelectorAll("button[data-bintensity]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const val = btn.dataset.bintensity;
+          try {
+            const out = await callTool("app_save_config", { behaviorIntensity: val });
+            if (out) {
+              render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+              toast(`行为驱动烈度：${BEHAVIOR_INTENSITY_LABELS[val] || val}`);
+            }
+          } catch (e) { toast("保存失败：" + e.message); }
+        });
+      });
+
+      document.querySelectorAll("button[data-bscope]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const val = btn.dataset.bscope;
+          try {
+            const out = await callTool("app_save_config", { behaviorScope: val });
+            if (out) {
+              render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+              toast(val === "all" ? "已切换为全部会话生效" : "已切换为仅选定会话生效");
+            }
+          } catch (e) { toast("保存失败：" + e.message); }
+        });
+      });
+
+      document.getElementById("btnRefreshSessions").addEventListener("click", async () => {
+        try {
+          editingSessionAliasId = "";
+          const out = await callTool("app_session_action", { action: "refresh" });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+            toast("已刷新会话列表");
+          }
+        } catch (e) { toast("刷新失败：" + e.message); }
+      });
+
+      async function submitManualSession() {
+        const idInp = document.getElementById("manualSessionId");
+        const aliasInp = document.getElementById("manualSessionAlias");
+        const id = idInp ? idInp.value.trim() : "";
+        const alias = aliasInp ? aliasInp.value.trim() : "";
+        if (!id) {
+          toast("请先输入会话 ID");
+          if (idInp) idInp.focus();
+          return;
+        }
+        try {
+          const out = await callTool("app_session_action", { action: "add", id, alias, enabled: true });
+          if (idInp) idInp.value = "";
+          if (aliasInp) aliasInp.value = "";
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+            toast("已添加并勾选该会话");
+          }
+        } catch (e) { toast("添加失败：" + e.message); }
+      }
+
+      document.getElementById("btnAddSession").addEventListener("click", () => submitManualSession());
+      document.getElementById("manualSessionId").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); submitManualSession(); }
+      });
+      document.getElementById("manualSessionAlias").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); submitManualSession(); }
+      });
+
+      document.getElementById("btnStopCurrentContinuous").addEventListener("click", async () => {
+        if (!curActiveContinuousId) return;
+        try {
+          const out = await callTool("app_session_action", { action: "continuous_stop", id: curActiveContinuousId });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true, forceSessions: true });
+            toast("已停止持续陪伴模式");
+          }
+        } catch (e) { toast("停止失败：" + e.message); }
+      });
+
+      document.getElementById("chkContinuousEnabled").addEventListener("change", async (ev) => {
+        const checked = Boolean(ev.target && ev.target.checked);
+        try {
+          const out = await callTool("app_save_config", { continuousEnabled: checked });
+          if (out) {
+            render(out, { preserveForm: true, preserveBodyForm: true });
+            toast(checked ? "已启用持续陪伴模式" : "已关闭持续陪伴模式");
+          }
+        } catch (e) { toast("保存失败：" + e.message); }
+      });
+
+      document.querySelectorAll("button[data-cinterval]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const sec = Number(btn.dataset.cinterval);
+          if (!Number.isFinite(sec)) return;
+          try {
+            const out = await callTool("app_save_config", { continuousDefaultIntervalSec: sec });
+            if (out) {
+              render(out, { preserveForm: false, preserveBodyForm: true });
+              toast(`默认续接间隔已设为 ${sec}s`);
+            }
+          } catch (e) { toast("保存失败：" + e.message); }
+        });
+      });
+
+      document.getElementById("btnSaveContinuousForm").addEventListener("click", async () => {
+        const intVal = Number(document.getElementById("f_continuousInterval").value);
+        const idleVal = Number(document.getElementById("f_continuousMaxIdle").value);
+        const totVal = Number(document.getElementById("f_continuousMaxTotal").value);
+        const payload = {};
+        if (Number.isFinite(intVal)) payload.continuousDefaultIntervalSec = intVal;
+        if (Number.isFinite(idleVal)) payload.continuousMaxIdleRounds = idleVal;
+        if (Number.isFinite(totVal)) payload.continuousMaxTotalRounds = totVal;
+        try {
+          const out = await callTool("app_save_config", payload);
+          if (out) {
+            render(out, { preserveForm: false, preserveBodyForm: true });
+            toast("持续模式参数已保存");
+          }
+        } catch (e) { toast("保存失败：" + e.message); }
+      });
+
       async function init() {
         syncAutoUi();
         startAutoLoop();
         try {
           const res = await request("ui/initialize", {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "mood-pulse-settings", version: "1.3.3" },
+            appInfo: { name: "mood-pulse-settings", version: "1.4.0" },
             appCapabilities: { availableDisplayModes: ["inline"] },
           });
           if (res && res.hostContext) applyTheme(res.hostContext);
