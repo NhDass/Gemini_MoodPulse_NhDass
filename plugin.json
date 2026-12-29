@@ -1,8 +1,8 @@
 {
   "name": "mood-pulse",
   "displayName": "心律 (MoodPulse)",
-  "version": "1.3.2",
-  "description": "Local-first companion emotion, built-in journal guide (rules/mood-pulse-guide.md), lightweight wish list with one-switch wishReminder, rewind protection, cross-window note sync, native pinned anchors with post-compaction rehydration, persona rules manager, optional recovery/urge rhythm, and live 4-tab visual settings panel for Antigravity.",
+  "version": "1.3.3",
+  "description": "Local-first companion emotion, built-in journal guide (rules/mood-pulse-guide.md), lightweight wish list with one-switch wishReminder, context capacity warning guard (contextGuard), rewind protection, cross-window note sync, native pinned anchors with post-compaction rehydration, persona rules manager, optional recovery/urge rhythm, and live 4-tab visual settings panel for Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开心律设置面板",

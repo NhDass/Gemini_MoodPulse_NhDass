@@ -11,6 +11,7 @@ import {
   saveState,
   syncCrossWindowNotes,
 } from '../lib/mood.mjs'
+import { evaluateContextGuard } from '../lib/context-guard.mjs'
 import { evaluatePinRehydration, inspectTranscriptTail } from '../lib/pins.mjs'
 import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
 import { injectStep, readStdinJson, writeStdoutJson } from './hook-utils.mjs'
@@ -38,20 +39,46 @@ function main() {
 
     const invocationNum = input?.invocationNum
     if (typeof invocationNum === 'number' && invocationNum > 1) {
-      // Catch mid-turn auto-compaction checkpoints on follow-up tool-loop invocations
-      if (config.pinRehydration && conversationId) {
+      // Catch mid-turn auto-compaction checkpoints and context capacity threshold crossings
+      if ((config.pinRehydration || config.contextGuard) && conversationId) {
         const current = loadState(statePath, now, config)
-        if (current?.pinRehydrateWatermarks?.[conversationId]) {
+        const needPinMid = Boolean(config.pinRehydration && current?.pinRehydrateWatermarks?.[conversationId])
+        const needCtxMid = Boolean(config.contextGuard)
+        if (needPinMid || needCtxMid) {
           const tailMid = inspectTranscriptTail(conversationId)
-          const pinMid = evaluatePinRehydration(current, {
-            conversationId,
-            isSessionStart: false,
-            now,
-            tailInfo: tailMid,
-          })
-          if (pinMid.shouldInject && pinMid.notice) {
-            saveState(pinMid.state, statePath)
-            writeStdoutJson(injectStep(pinMid.notice))
+          let nextMid = current
+          let midChanged = false
+          const midParts = []
+
+          if (needPinMid) {
+            const pinMid = evaluatePinRehydration(nextMid, {
+              conversationId,
+              isSessionStart: false,
+              now,
+              tailInfo: tailMid,
+            })
+            nextMid = pinMid.state
+            if (pinMid.stateChanged) midChanged = true
+            if (pinMid.shouldInject && pinMid.notice) midParts.push(pinMid.notice)
+          }
+
+          if (needCtxMid) {
+            const ctxMid = evaluateContextGuard(nextMid, {
+              conversationId,
+              tailInfo: tailMid,
+              config,
+              now,
+            })
+            nextMid = ctxMid.state
+            if (ctxMid.stateChanged) midChanged = true
+            if (ctxMid.shouldInject && ctxMid.notice) midParts.push(ctxMid.notice)
+          }
+
+          if (midChanged || midParts.length > 0) {
+            saveState(nextMid, statePath)
+          }
+          if (midParts.length > 0) {
+            writeStdoutJson(injectStep(midParts.join('\n')))
             process.exit(0)
           }
         }
@@ -108,13 +135,22 @@ function main() {
             tailInfo: tail,
           })
         : { state: syncedDup.state, shouldInject: false, reason: '', notice: '', stateChanged: false }
+      const ctxDup = config.contextGuard
+        ? evaluateContextGuard(pinDup.state, {
+            conversationId,
+            tailInfo: tail,
+            config,
+            now,
+          })
+        : { state: pinDup.state, shouldInject: false, level: 0, pct: 0, notice: '', stateChanged: false }
 
       const dupParts = []
       if (syncedDup.notice) dupParts.push(syncedDup.notice)
       if (pinDup.shouldInject && pinDup.notice) dupParts.push(pinDup.notice)
+      if (ctxDup.shouldInject && ctxDup.notice) dupParts.push(ctxDup.notice)
 
-      if (dupParts.length > 0 || pinDup.stateChanged) {
-        saveState(pinDup.state, statePath)
+      if (dupParts.length > 0 || pinDup.stateChanged || ctxDup.stateChanged) {
+        saveState(ctxDup.state, statePath)
       }
       if (dupParts.length > 0) {
         writeStdoutJson(injectStep(dupParts.join('\n')))
@@ -143,14 +179,23 @@ function main() {
         })
       : { state: synced.state, shouldInject: false, reason: '', notice: '', stateChanged: false }
 
-    saveState(pinRes.state, statePath)
+    const ctxRes = config.contextGuard
+      ? evaluateContextGuard(pinRes.state, {
+          conversationId,
+          tailInfo: tail,
+          config,
+          now,
+        })
+      : { state: pinRes.state, shouldInject: false, level: 0, pct: 0, notice: '', stateChanged: false }
+
+    saveState(ctxRes.state, statePath)
 
     const parts = []
     if (config.moodInjection && decision.shouldInject && decision.evaluated.notice) {
       parts.push(decision.evaluated.notice)
     }
     if (decision.shouldInject && config.bodyEnabled && config.bodyNotice) {
-      const bn = formatBodyNotice(pinRes.state, now, config)
+      const bn = formatBodyNotice(ctxRes.state, now, config)
       if (bn) parts.push(bn)
     }
     if (synced.notice) {
@@ -158,6 +203,9 @@ function main() {
     }
     if (pinRes.shouldInject && pinRes.notice) {
       parts.push(pinRes.notice)
+    }
+    if (ctxRes.shouldInject && ctxRes.notice) {
+      parts.push(ctxRes.notice)
     }
 
     if (parts.length > 0) {

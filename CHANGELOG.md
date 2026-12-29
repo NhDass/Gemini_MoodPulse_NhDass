@@ -2,6 +2,18 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.3.3] - 2026-12-29
+
+### Added
+- **上下文容量预警提醒（`contextGuard` + `contextWarnPct`）**：
+  - `config.json` 与 `lib/config.mjs` 新增 `contextGuard`（默认 `true`）与 `contextWarnPct`（默认 `70`，高危档自动 `+10%` 即 `80%`，合法范围 `50..95` 整数），旧配置缺省无损默认启用；
+  - 扩展 `lib/pins.mjs` 的 `inspectTranscriptTail`，在同一遍 128 KB 尾部时间线重放中提取位于最新有效 `CHECKPOINT` 之后的最新 `PLANNER_RESPONSE` 真实输入 token（`input_tokens + cache_read_tokens`）与模型名（刚压缩无新回复或被撤回的旧回复自动剔除，绝不误报）；
+  - 新增纯本地、零网络模块 `lib/context-guard.mjs`，内置主流模型上下文上限表与两档防刷屏阶梯预警（普通档 `contextWarnPct` 与高危档 `min(96, contextWarnPct + 10)`，每档仅通过常规 `systemMessage` 悄悄提醒一次，不渲染多余聊天横幅；压缩后或水位回落 ≥10% 后自动重置）；
+  - `lib/mood.mjs` 与 `lib/rewind.mjs` 完整支持 `contextGuardWatermarks` 归一化（上限 32 条）与撤回重发回滚（`injectedAtStep`）；`hooks/on-pre-invocation.mjs` 同步覆盖首轮、同轮回调与 `invocationNum > 1` 工具循环中途跨档预警；
+  - 侧栏第 4 页「开关与设置」新增 **`上下文容量预警提醒`** 开关与 **`上下文预警阈值 (%)`** 输入框；同步更新 `rules/mood-pulse-guide.md`、`INSTALL_FOR_AI.md` 与 `README.md`。
+
+---
+
 ## [1.3.2] - 2026-12-28
 
 ### Fixed

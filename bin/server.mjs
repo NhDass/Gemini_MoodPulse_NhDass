@@ -51,7 +51,7 @@ import {
 } from '../lib/persona.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
-const SERVER_VERSION = '1.3.2'
+const SERVER_VERSION = '1.3.3'
 const APP_URI = 'ui://mood-pulse/settings.html'
 const APP_MIME = 'text/html;profile=mcp-app'
 const SETTINGS_HTML_PATH = path.join(PLUGIN_ROOT, 'ui', 'settings.html')

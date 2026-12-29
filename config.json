@@ -10,6 +10,8 @@
   "compactReceipts": true,
   "pinRehydration": true,
   "wishReminder": true,
+  "contextGuard": true,
+  "contextWarnPct": 70,
   "integritySentinel": false,
   "vaultDir": "",
   "selfName": "",

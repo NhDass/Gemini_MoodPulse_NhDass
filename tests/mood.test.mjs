@@ -59,6 +59,11 @@ import {
   readPersonaExample,
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
+import {
+  evaluateContextGuard,
+  normalizeContextGuardWatermarks,
+  resolveMaxContextTokens,
+} from '../lib/context-guard.mjs'
 import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
 import { TOOLS, handleToolCall } from '../bin/server.mjs'
 import { checkVaultIntegrity, isSubagentSession } from '../hooks/on-session-start.mjs'
@@ -127,7 +132,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.3.2)', () => {
+describe('MoodPulse white-label suite (v1.3.3)', () => {
   it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
@@ -393,7 +398,7 @@ describe('MoodPulse white-label suite (v1.3.2)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.3.2, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.3.3, 13 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -415,7 +420,7 @@ describe('MoodPulse white-label suite (v1.3.2)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.3.2')
+    assert.equal(byId.get(1).serverInfo.version, '1.3.3')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -1276,7 +1281,7 @@ describe('MoodPulse white-label suite (v1.3.2)', () => {
       JSON.stringify({ enabled: true, moodInjection: true, wishReminder: false, crossWindowNotes: false, pinRehydration: false, integritySentinel: false }),
       'utf8',
     )
-    saveState(st, sp)
+    saveState({ ...st, updatedAt: Date.now() - 10_000 }, sp)
     const ssOff = runHook(SESSION_START_HOOK, { conversationId: 'conv-woff' }, sp, { MOOD_PULSE_CONFIG_PATH: cfgOffPath })
     const ssOffMsg = ssOff?.injectSteps?.[0]?.systemMessage?.systemMessage || ''
     assert.ok(ssOffMsg.includes('[此刻心气：') && !ssOffMsg.includes('还惦记着：'))
@@ -1408,5 +1413,223 @@ describe('MoodPulse white-label suite (v1.3.2)', () => {
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
     assert.ok(scriptMatch && scriptMatch[1])
     assert.doesNotThrow(() => new Function(scriptMatch[1]))
+  })
+
+  it('21. Supports contextGuard & contextWarnPct (model lookup, tail latestUsage with compaction/rewind isolation, 2-tier dedup, compaction reset, mid-turn loop, rewind rollback, UI & guide)', () => {
+    // (A) Config defaults & clamping
+    assert.equal(DEFAULT_CONFIG.contextGuard, true)
+    assert.equal(DEFAULT_CONFIG.contextWarnPct, 70)
+    assert.equal(normalizeConfig({}).contextGuard, true)
+    assert.equal(normalizeConfig({}).contextWarnPct, 70)
+    assert.equal(normalizeConfig({ contextGuard: false, contextWarnPct: 40 }).contextGuard, false)
+    assert.equal(normalizeConfig({ contextWarnPct: 40 }).contextWarnPct, 50)
+    assert.equal(normalizeConfig({ contextWarnPct: 99 }).contextWarnPct, 95)
+    assert.equal(normalizeConfig({ contextWarnPct: 81.6 }).contextWarnPct, 82)
+    assert.equal(normalizeConfig({ contextWarnPct: 'bad' }).contextWarnPct, 70)
+
+    // (B) Model window lookup table
+    assert.equal(resolveMaxContextTokens('gemini-4-neon-xhigh'), 512_000)
+    assert.equal(resolveMaxContextTokens('gemini-4-hydrogen'), 512_000)
+    assert.equal(resolveMaxContextTokens('gemini-helium'), 512_000)
+    assert.equal(resolveMaxContextTokens('orchestrator'), 512_000)
+    assert.equal(resolveMaxContextTokens('MODEL_M535'), 512_000)
+    assert.equal(resolveMaxContextTokens('claude-sonnet-4-5'), 200_000)
+    assert.equal(resolveMaxContextTokens('opus-4'), 200_000)
+    assert.equal(resolveMaxContextTokens('haiku'), 200_000)
+    assert.equal(resolveMaxContextTokens('gpt-5-codex'), 400_000)
+    assert.equal(resolveMaxContextTokens('o3-mini'), 400_000)
+    assert.equal(resolveMaxContextTokens('o4-mini'), 400_000)
+    assert.equal(resolveMaxContextTokens('gpt-4o'), 128_000)
+    assert.equal(resolveMaxContextTokens('gemini-3-pro'), 1_000_000)
+    assert.equal(resolveMaxContextTokens('gemini-2.5-flash'), 1_000_000)
+    assert.equal(resolveMaxContextTokens('unknown-model-x'), 512_000)
+    assert.equal(resolveMaxContextTokens(''), 512_000)
+
+    // (C) inspectTranscriptTail latestUsage extraction + compaction & rewind isolation
+    const brainDir = path.join(tempDir, 'brain-ctx-guard')
+    const writeLines = (cid, lines, append = false) => {
+      const logDir = path.join(brainDir, cid, '.system_generated', 'logs')
+      fs.mkdirSync(logDir, { recursive: true })
+      const fp = path.join(logDir, 'transcript.jsonl')
+      const body = lines.map((l) => JSON.stringify(l)).join('\n') + '\n'
+      if (append) fs.appendFileSync(fp, body, 'utf8')
+      else fs.writeFileSync(fp, body, 'utf8')
+    }
+
+    const cidTail = 'conv-ctx-tail'
+    writeLines(cidTail, [
+      { type: 'USER_INPUT', step_index: 10, created_at: '2026-12-29T01:00:00Z' },
+      { type: 'PLANNER_RESPONSE', step_index: 11, status: 'DONE', model: 'gemini-4-neon-xhigh', input_tokens: 10_000, cache_read_tokens: 380_000 },
+    ])
+    const tail1 = inspectTranscriptTail(cidTail, brainDir)
+    assert.deepEqual(tail1.latestUsage, {
+      model: 'gemini-4-neon-xhigh',
+      inputTokens: 10_000,
+      cacheReadTokens: 380_000,
+      totalInputTokens: 390_000,
+      stepIndex: 11,
+    })
+
+    // Rewinding step 10 drops step 11's PLANNER_RESPONSE cleanly
+    writeLines(cidTail, [
+      { type: 'USER_INPUT', step_index: 10, created_at: '2026-12-29T01:01:00Z' },
+    ], true)
+    assert.equal(inspectTranscriptTail(cidTail, brainDir).latestUsage, null)
+
+    // Compaction CHECKPOINT clears pre-compaction usage until new PLANNER_RESPONSE arrives
+    writeLines(cidTail, [
+      { type: 'PLANNER_RESPONSE', step_index: 11, status: 'DONE', model: 'gemini-4-neon-xhigh', input_tokens: 5_000, cache_read_tokens: 450_000 },
+      { type: 'CHECKPOINT', step_index: 12, created_at: '2026-12-29T01:02:00Z' },
+      { type: 'USER_INPUT', step_index: 13, created_at: '2026-12-29T01:02:10Z' },
+    ], true)
+    assert.equal(inspectTranscriptTail(cidTail, brainDir).latestUsage, null)
+
+    writeLines(cidTail, [
+      { type: 'PLANNER_RESPONSE', step_index: 14, status: 'DONE', model: 'gemini-4-neon-xhigh', input_tokens: 4_000, cache_read_tokens: 56_000 },
+    ], true)
+    assert.equal(inspectTranscriptTail(cidTail, brainDir).latestUsage.totalInputTokens, 60_000)
+
+    // (D) evaluateContextGuard: 2-tier dedup, compaction reset, custom threshold, config off, 32-entry cap
+    const t0 = Date.parse('2026-12-29T02:00:00Z')
+    const st = createInitialState(t0)
+    const cfgOn = { ...DEFAULT_CONFIG, contextGuard: true, contextWarnPct: 75, userName: '对方' }
+    const cfgOff = { ...DEFAULT_CONFIG, contextGuard: false, contextWarnPct: 75 }
+
+    assert.equal(
+      evaluateContextGuard(st, {
+        conversationId: 'c-unit',
+        tailInfo: { checkpointKey: '', latestUserStep: { stepIndex: 5 }, latestUsage: { model: 'gemini-4-neon-xhigh', totalInputTokens: 450_000 } },
+        config: cfgOff,
+        now: t0,
+      }).shouldInject,
+      false,
+    )
+
+    const l1 = evaluateContextGuard(st, {
+      conversationId: 'c-unit',
+      tailInfo: { checkpointKey: '', latestUserStep: { stepIndex: 10 }, latestUsage: { model: 'gemini-4-neon-xhigh', totalInputTokens: 390_000 } },
+      config: cfgOn,
+      now: t0 + 1000,
+    })
+    assert.equal(l1.shouldInject, true)
+    assert.equal(l1.level, 1)
+    assert.equal(l1.pct, 76.2)
+    assert.ok(l1.notice.includes('[上下文容量提醒：') && l1.notice.includes('76.2%') && l1.notice.includes('390.0K / 512K') && l1.notice.includes('对方'))
+
+    // Same tier (80%) -> no repeat
+    const l1Dup = evaluateContextGuard(l1.state, {
+      conversationId: 'c-unit',
+      tailInfo: { checkpointKey: '', latestUserStep: { stepIndex: 12 }, latestUsage: { model: 'gemini-4-neon-xhigh', totalInputTokens: 410_000 } },
+      config: cfgOn,
+      now: t0 + 2000,
+    })
+    assert.equal(l1Dup.shouldInject, false)
+
+    // Level 2 trigger at 86.0%
+    const l2 = evaluateContextGuard(l1Dup.state, {
+      conversationId: 'c-unit',
+      tailInfo: { checkpointKey: '', latestUserStep: { stepIndex: 14 }, latestUsage: { model: 'gemini-4-neon-xhigh', totalInputTokens: 440_320 } },
+      config: cfgOn,
+      now: t0 + 3000,
+    })
+    assert.equal(l2.shouldInject, true)
+    assert.equal(l2.level, 2)
+    assert.ok(l2.notice.includes('[上下文容量高危提醒：') && l2.notice.includes('/compact'))
+
+    // Compaction segment reset
+    const resetRes = evaluateContextGuard(l2.state, {
+      conversationId: 'c-unit',
+      tailInfo: { checkpointKey: '20|2026-12-29T02:10:00Z', latestUserStep: { stepIndex: 21 }, latestUsage: { model: 'gemini-4-neon-xhigh', totalInputTokens: 102_400 } },
+      config: cfgOn,
+      now: t0 + 5000,
+    })
+    assert.equal(resetRes.shouldInject, false)
+    assert.equal(resetRes.stateChanged, true)
+    assert.equal(resetRes.state.contextGuardWatermarks['c-unit'].lastWarnLevel, 0)
+
+    // Custom threshold 60%
+    const c60 = evaluateContextGuard(resetRes.state, {
+      conversationId: 'c-unit',
+      tailInfo: { checkpointKey: '20|2026-12-29T02:10:00Z', latestUserStep: { stepIndex: 25 }, latestUsage: { model: 'gpt-4o', totalInputTokens: 78_000 } },
+      config: { ...cfgOn, contextWarnPct: 60 },
+      now: t0 + 6000,
+    })
+    assert.equal(c60.shouldInject, true)
+    assert.equal(c60.level, 1)
+    assert.ok(c60.notice.includes('128K'))
+
+    // Watermark cap <= 32
+    const bulk = {}
+    for (let i = 0; i < 40; i += 1) {
+      bulk[`cid-${i}`] = { cpKey: '__none__', lastWarnLevel: 1, lastPct: 77, updatedAt: t0 + i * 100 }
+    }
+    assert.equal(Object.keys(normalizeContextGuardWatermarks(bulk)).length, 32)
+
+    // (E) End-to-end PreInvocation hook: normal turn, rewind rollback, and mid-turn invocationNum > 1
+    const sp = tempFile('ctx-guard-hook-state')
+    const cp = tempFile('ctx-guard-hook-cfg')
+    const pp = tempFile('ctx-guard-hook-pins')
+    const rp = tempFile('ctx-guard-hook-rewind')
+    fs.writeFileSync(
+      cp,
+      JSON.stringify({
+        enabled: true,
+        moodInjection: false,
+        bodyNotice: false,
+        crossWindowNotes: false,
+        pinRehydration: false,
+        integritySentinel: false,
+        contextGuard: true,
+        contextWarnPct: 75,
+        userName: '对方',
+      }),
+      'utf8',
+    )
+    saveState(createInitialState(t0), sp)
+    const envCtx = {
+      MOOD_PULSE_CONFIG_PATH: cp,
+      MOOD_PULSE_PINS_PATH: pp,
+      MOOD_PULSE_REWIND_PATH: rp,
+      MOOD_PULSE_BRAIN_DIR: brainDir,
+    }
+    const cidHook = 'conv-ctx-e2e'
+    writeLines(cidHook, [
+      { type: 'PLANNER_RESPONSE', step_index: 9, status: 'DONE', model: 'gemini-4-neon-xhigh', input_tokens: 10_000, cache_read_tokens: 380_000 },
+      { type: 'USER_INPUT', step_index: 10, created_at: '2026-12-29T03:00:00Z' },
+    ])
+    const out1 = runHook(PRE_INVOCATION_HOOK, { conversationId: cidHook, lastUserInput: '继续分析', invocationNum: 1 }, sp, envCtx)
+    const step1 = out1?.injectSteps?.[0]
+    assert.ok(step1?.systemMessage?.systemMessage?.includes('[上下文容量提醒：'))
+    assert.equal(step1?.user_markdown, undefined, 'Must NOT render extra user_markdown banner')
+
+    // Rewind step 10 -> watermark rolls back so resent step 10 fires level 1 alert again
+    writeLines(cidHook, [
+      { type: 'USER_INPUT', step_index: 10, created_at: '2026-12-29T03:00:30Z' },
+    ], true)
+    const outRewound = runHook(PRE_INVOCATION_HOOK, { conversationId: cidHook, lastUserInput: '换个问法继续分析', invocationNum: 1 }, sp, envCtx)
+    assert.ok(outRewound?.injectSteps?.[0]?.systemMessage?.systemMessage?.includes('[上下文容量提醒：'))
+
+    // Mid-turn invocationNum > 1 crosses level 2 (88%) -> fires high alert once, silent on invocationNum=3
+    writeLines(cidHook, [
+      { type: 'PLANNER_RESPONSE', step_index: 11, status: 'DONE', model: 'gemini-4-neon-xhigh', input_tokens: 12_000, cache_read_tokens: 440_000 },
+    ], true)
+    const outMid2 = runHook(PRE_INVOCATION_HOOK, { conversationId: cidHook, lastUserInput: '换个问法继续分析', invocationNum: 2 }, sp, envCtx)
+    assert.ok(outMid2?.injectSteps?.[0]?.systemMessage?.systemMessage?.includes('[上下文容量高危提醒：'))
+    const outMid3 = runHook(PRE_INVOCATION_HOOK, { conversationId: cidHook, lastUserInput: '换个问法继续分析', invocationNum: 3 }, sp, envCtx)
+    assert.deepEqual(outMid3, {})
+
+    // (F) UI toggle, threshold input, guide mention, version & inline script syntax
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.3.3']) {
+      assert.ok(html.includes(token), `Missing contextGuard UI token: ${token}`)
+    }
+    const scriptMatch2 = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch2 && scriptMatch2[1])
+    assert.doesNotThrow(() => new Function(scriptMatch2[1]))
+
+    const guideText = fs.readFileSync(path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md'), 'utf8')
+    assert.ok(guideText.includes('[上下文容量提醒：'))
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.3.3')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.3.3')
   })
 })

@@ -83,7 +83,7 @@ node --test tests/mood.test.mjs
 
 ---
 
-## 4. `config.json` 全字段参考（共 17 项）
+## 4. `config.json` 全字段参考（共 19 项）
 
 | 字段 | 类型 | 白板默认 | 作用说明 |
 | :--- | :--- | :--- | :--- |
@@ -98,6 +98,8 @@ node --test tests/mood.test.mjs
 | `compactReceipts` | boolean | `true` | `mood_pulse` / `mood_note` / `mood_wish` 默认返回极简回执（仅变化项），大幅节省上下文 |
 | `pinRehydration` | boolean | `true` | 新会话唤醒与发生上下文压缩（检测到新 `CHECKPOINT`）时自动一次性补回启用中的核心置顶锚点（压缩后同时带出精简心愿与心绪纸条近况）；平时 0 字节开销 |
 | `wishReminder` | boolean | `true` | 心愿主动浮现与置顶一键开关：开启后新会话与长聊每隔 12 轮或 2 小时随心气轮换浮现一条进行中的小愿望（不连复读），并将首页「心愿清单」置顶到账单上方；关闭则彻底静默并将心愿清单收至账单下方 |
+| `contextGuard` | boolean | `true` | 上下文容量预警提醒开关：达到 `contextWarnPct`（及 `+10%` 高危档）时仅通过 `systemMessage` 悄悄提醒当前会话 AI，由 AI 顺口提醒用户手动 `/compact`；每档仅提醒一次，压缩后自动重置，不渲染多余聊天横幅 |
+| `contextWarnPct` | integer | `70` | 上下文容量提醒触发百分比阈值（范围 `50..95`，默认 `70`，高危档为 `min(96, contextWarnPct + 10)` 即默认 `80%`），留足收尾与准备压缩缓冲 |
 | `integritySentinel` | boolean | `false` | 新会话启动时核验 `vaultDir/manifest.sha256`、`rules/AGENTS.md` 以及实时 `pins.json` 与镜像 `pins_snapshot.json` 的一致性 |
 | `vaultDir` | string | `""` | 本地备份镜像目录路径（留空则自动跳过防篡改校验） |
 | `selfName` | string | `""` | 伙伴自身称呼；面板与侧栏入口自动联动显示为 `{selfName}·心律`，留空显示 `心律` |
@@ -254,6 +256,9 @@ node --test tests/mood.test.mjs
   - **全新会话**（无日志或 `< 16 KB`）自动唤醒注入一次启用且开启回注的核心置顶锚点（保持精简，不重复刷 `SessionStart` 已有心气）；
   - **已有老会话重启服务**（`>= 16 KB` 且尚无水位）会静默记录基线，绝不刷屏打扰；
   - **一旦触发上下文压缩**（有效 `CHECKPOINT` 键变化），即使宿主在同轮工具循环中续接（`duplicateTurn` 或 `invocationNum > 1`），下一拍立刻精准一次性补回 `[核心置顶锚点（压缩后自动恢复）]`，并自动附带精简 **`[压缩前近况·活跃心愿]`**（最新最多 3 条进行中的小愿望）与 **`[压缩前近况·心绪纸条]`**（最新 2 条）。
+- **上下文容量预警提醒（`contextGuard` + `contextWarnPct`）**：
+  - 复用 `inspectTranscriptTail` 的单次 128 KB 尾部时间线重放，提取位于最新有效 `CHECKPOINT` 之后的最新 `PLANNER_RESPONSE` 真实输入 token（`input_tokens + cache_read_tokens`）与模型名；刚压缩或被撤回的旧水位自动剔除，绝不误报；
+  - 对照内置模型上下文窗口上限计算真实占比，在首轮、同轮回调及 `invocationNum > 1` 长工具循环中途跨过普通档（默认 `70%`）或高危档（`+10%`，默认 `80%`，上限 `96%`）时，仅通过常规 `systemMessage` 悄悄提醒当前会话的 AI（每档只提醒一次、不渲染额外横幅、压缩后或水位回落 ≥10% 后自动重置，且支持撤回回滚）。
 - **子智能体只读隔离**：子智能体（Subagent）会话在 `SessionStart` 与 `PreInvocation` 钩子入口即刻静默退出，不读取也不写回 `state.json`，零污染主会话状态与 `lastActiveConversationId`。
 
 ---
@@ -269,7 +274,7 @@ node --test tests/mood.test.mjs
 | 看不到进阶恢复状态条与槽位设置 | 白板默认 `showBodyPanel: false`（防打扰隐私保护） | 切到第 3 页 **`情绪与身体`**，打开下方 **`进阶恢复与自主节律`** 卡片右上角开关，点 **`调整设置 ▾`** 即可开启引擎与修改槽位 |
 | 防篡改哨兵提示 `LIVE:pins.json` 或 `LIVE:rules/AGENTS.md` 存在差异 | 刚修改了置顶或人设规则但尚未刷新本地镜像目录 `vaultDir` | 提示用户运行自己的镜像同步脚本刷新 `vaultDir`，若未主动修改则立刻核实文件变动 |
 | 升级覆盖了旧版 v1.0–v1.3 后担心数据丢失 | 未覆盖用户数据文件时完全无损 | `loadState` 与 `normalizeConfig` 会自动无损迁移旧档（平滑兼容并剥离旧版残留字段）；若误覆盖 `AGENTS.md`，可用面板 **`恢复上一版`** 找回 |
-| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`rules/mood-pulse-guide.md`、`BOTTLE_LETTER.md` 等文件均已复制到目标目录 |
+| `node --test tests/mood.test.mjs` 报错 | Node 版本低于 18 或文件复制不完整 | 检查 `node -v`，确认 `lib/context-guard.mjs`、`lib/rewind.mjs`、`lib/pins.mjs`、`lib/persona.mjs`、`rules/mood-pulse-guide.md`、`BOTTLE_LETTER.md` 等文件均已复制到目标目录 |
 
 ---
 
