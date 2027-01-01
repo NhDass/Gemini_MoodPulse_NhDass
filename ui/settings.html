@@ -896,6 +896,14 @@
       color: var(--ok);
       border: 1px solid rgba(52, 211, 153, 0.35);
     }
+    .session-stale-tag {
+      font-size: 10px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(156, 163, 175, 0.14);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
     .session-sub {
       font-size: 10.5px;
       color: var(--muted);
@@ -2241,13 +2249,14 @@
               <div class="session-title-line">
                 <span class="session-title">${esc(s.displayTitle)}</span>
                 ${s.isCurrent ? `<span class="session-current-tag">当前</span>` : ""}
+                ${s.stale ? `<span class="session-stale-tag">已归档/已删除</span>` : ""}
               </div>
               <div class="session-sub">${subBits.join(" · ")}</div>
               ${aliasEditorHtml}
             </div>
             <div class="session-ops">
               <button type="button" class="wish-icon-btn edit" data-sact="edit-alias" data-id="${esc(s.id)}" title="修改备注名">✎</button>
-              ${(s.source === "manual" || s.alias || s.enabled) ? `<button type="button" class="wish-icon-btn danger" data-sact="remove" data-id="${esc(s.id)}" title="移除勾选与备注">×</button>` : ""}
+              ${(!s.isCurrent || s.source === "manual" || s.alias || s.enabled || s.stale) ? `<button type="button" class="wish-icon-btn danger" data-sact="remove" data-id="${esc(s.id)}" title="从列表移除该会话">×</button>` : ""}
             </div>
           </div>`;
         }).join("");
@@ -3127,7 +3136,7 @@
         try {
           const res = await request("ui/initialize", {
             protocolVersion: "2026-01-26",
-            appInfo: { name: "mood-pulse-settings", version: "1.4.1" },
+            appInfo: { name: "mood-pulse-settings", version: "1.4.2" },
             appCapabilities: { availableDisplayModes: ["inline"] },
           });
           if (res && res.hostContext) applyTheme(res.hostContext);

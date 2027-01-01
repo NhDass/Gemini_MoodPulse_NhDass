@@ -82,7 +82,7 @@ import {
   resolveMaxContextTokens,
 } from '../lib/context-guard.mjs'
 import { reconcileRewind, recordPreTurnSnapshot } from '../lib/rewind.mjs'
-import { fetchLiveAntigravitySessions, mergeSessionsList, recordKnownSession } from '../lib/sessions.mjs'
+import { fetchLiveAntigravitySessions, fetchLiveAntigravitySessionsResult, mergeSessionsList, recordKnownSession } from '../lib/sessions.mjs'
 import { TOOLS, enrichDashboardSessions, handleToolCall } from '../bin/server.mjs'
 import { checkVaultIntegrity, isSubagentSession } from '../hooks/on-session-start.mjs'
 
@@ -150,7 +150,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('MoodPulse white-label suite (v1.4.1)', () => {
+describe('MoodPulse white-label suite (v1.4.2)', () => {
   it('1. Initializes and migrates v1.0–v1.3 state losslessly across 11 dimensions, 6 custom slots, and wishes (stripping legacy ledger)', () => {
     const t0 = Date.now()
     const st = createInitialState(t0)
@@ -416,7 +416,7 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
     assert.ok(pulseTool.inputSchema.properties.selfAction.description.includes('intensity'))
   })
 
-  it('8. Serves MCP tools (v1.4.1, 14 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
+  it('8. Serves MCP tools (v1.4.2, 14 tools), dynamic title, pure-notes 4-tab UI, compact receipts, and hooks', () => {
     const sp = tempFile('mcp-state')
     const cp = tempFile('mcp-cfg')
     const rpcInput = [
@@ -438,7 +438,7 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
     const byId = new Map(msgs.filter((m) => m.id !== undefined).map((m) => [m.id, m.result]))
     assert.ok(msgs.some((m) => m.method === 'notifications/tools/list_changed'))
     assert.equal(byId.get(1).serverInfo.name, 'mood-pulse')
-    assert.equal(byId.get(1).serverInfo.version, '1.4.1')
+    assert.equal(byId.get(1).serverInfo.version, '1.4.2')
     assert.equal(byId.get(2).resources[0].uri, 'ui://mood-pulse/settings.html')
     assert.equal(byId.get(3).contents[0].mimeType, 'text/html;profile=mcp-app')
     const html = byId.get(3).contents[0].text
@@ -1642,7 +1642,7 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
 
     // (F) UI toggle, threshold input, guide mention, version & inline script syntax
     const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
-    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.4.1']) {
+    for (const token of ['contextGuard', '上下文容量预警提醒', 'f_contextWarnPct', '上下文预警阈值', '1.4.2']) {
       assert.ok(html.includes(token), `Missing contextGuard UI token: ${token}`)
     }
     const scriptMatch2 = html.match(/<script>([\s\S]*?)<\/script>/)
@@ -1651,8 +1651,8 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
 
     const guideText = fs.readFileSync(path.join(PLUGIN_ROOT, 'rules', 'mood-pulse-guide.md'), 'utf8')
     assert.ok(guideText.includes('[上下文容量提醒：'))
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.4.1')
-    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.4.1')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')).version, '1.4.2')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8')).version, '1.4.2')
   })
 
   it('22. Validates v1.4.0 open-source config defaults (behaviorScope=all, privacy body/urge off, no journalNudge) and normalization', () => {
@@ -2068,9 +2068,9 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
       'isEditingBehavior',
       'isEditingContinuous',
       '⏱️ 持续陪伴模式（自动续接）',
-      '1.4.1',
+      '1.4.2',
     ]) {
-      assert.ok(html.includes(token), `Missing v1.4.1 UI token: ${token}`)
+      assert.ok(html.includes(token), `Missing v1.4.2 UI token: ${token}`)
     }
     assert.ok(!html.includes('journalNudge') && !html.includes('chkJournalNudge'), 'journalNudge must NOT exist in MoodPulse')
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
@@ -2366,9 +2366,174 @@ describe('MoodPulse white-label suite (v1.4.1)', () => {
       '沉浸模式（亲密高涨自动静默续接）',
       'continuousImmersive',
       'activeCur.immersive ? "沉浸模式" : "持续模式"',
-      '1.4.1',
+      '1.4.2',
     ]) {
-      assert.ok(html.includes(token), `Missing v1.4.1 immersive UI token: ${token}`)
+      assert.ok(html.includes(token), `Missing v1.4.2 immersive UI token: ${token}`)
+    }
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
+    assert.ok(scriptMatch && scriptMatch[1])
+    assert.doesNotThrow(() => new Function(scriptMatch[1]))
+  })
+
+  it('35. Filters archived/subagent/ghost sessions cleanly (no lastTurnDigests leak, pagination, liveAuthoritative + stale flag, full remove cleanup, UI tokens)', async () => {
+    const t0 = Date.parse('2026-12-29T15:00:00Z')
+
+    // (A) lastTurnDigests MUST NEVER leak ghost IDs into mergeSessionsList
+    const stGhost = createInitialState(t0)
+    stGhost.lastActiveConversationId = 'live-active-1'
+    stGhost.knownSessions = {
+      'live-active-1': { id: 'live-active-1', lastSeenAt: t0 - 5000, preview: '活跃会话' },
+      'archived-known': { id: 'archived-known', lastSeenAt: t0 - 4000, preview: '已归档会话' },
+      'checked-stale': { id: 'checked-stale', lastSeenAt: t0 - 3000, preview: '已勾选旧会话' },
+    }
+    stGhost.lastTurnDigests = {
+      'live-active-1': { d: 'h1', at: t0 },
+      'ghost-only-digest': { d: 'h2', at: t0 + 1000 },
+      __global__: { d: 'h3', at: t0 + 2000 },
+    }
+    const cfgGhost = normalizeConfig({
+      behaviorSessions: ['checked-stale'],
+      sessionAliases: { 'unchecked-alias': '未勾选旧别名', 'checked-stale': '旧勾选窗' },
+    })
+
+    const offline = mergeSessionsList({ liveSessions: [], liveAuthoritative: false, state: stGhost, config: cfgGhost })
+    assert.ok(!offline.some((s) => s.id === 'ghost-only-digest'), 'lastTurnDigests-only ID must NEVER appear')
+    assert.ok(offline.some((s) => s.id === 'archived-known' && s.stale === false))
+    assert.ok(offline.some((s) => s.id === 'unchecked-alias' && s.stale === false))
+    assert.equal(offline.find((s) => s.id === 'live-active-1').lastSeenAt, t0)
+
+    const auth = mergeSessionsList({
+      liveSessions: [{ id: 'live-active-1', title: '实时活跃窗', lastSeenAt: t0 - 1000 }],
+      liveAuthoritative: true,
+      state: stGhost,
+      config: cfgGhost,
+    })
+    assert.deepEqual(auth.map((s) => s.id), ['live-active-1', 'checked-stale'])
+    assert.equal(auth[0].stale, false)
+    assert.equal(auth[1].stale, true)
+    assert.equal(auth[1].enabled, true)
+
+    // (B) fetchLiveAntigravitySessionsResult: pagination (pageSize: 100), archived/subagent filter, state.updateTime
+    const seenBodies = []
+    const pagedRes = await fetchLiveAntigravitySessionsResult({
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:19999', ANTIGRAVITY_CSRF_TOKEN: 'tok' },
+      maxPages: 5,
+      fetchFn: async (_url, opts) => {
+        const body = JSON.parse(opts.body)
+        seenBodies.push(body)
+        if (!body.pageToken) {
+          return {
+            ok: true,
+            json: async () => ({
+              conversations: [
+                { id: 'act-1', title: '主窗1', state: { updateTime: '2026-12-29T14:00:00Z' } },
+                { id: 'arch-1', title: '归档窗', annotations: { archived: true } },
+                { id: 'sub-1', title: '子会话', metadata: { parentConversationId: 'act-1' } },
+              ],
+              nextPageToken: 'page-2',
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            conversations: [
+              { id: 'act-2', annotations: { title: '主窗2' }, state: { updateTime: { seconds: 1798556400, nanos: 0 } } },
+            ],
+            nextPageToken: '',
+          }),
+        }
+      },
+    })
+    assert.equal(pagedRes.ok, true)
+    assert.equal(pagedRes.complete, true)
+    assert.equal(seenBodies.length, 2)
+    assert.equal(seenBodies[0].pageSize, 100)
+    assert.equal(seenBodies[0].includeArchived, false)
+    assert.equal(seenBodies[1].pageToken, 'page-2')
+    assert.deepEqual(pagedRes.sessions.map((s) => s.id), ['act-1', 'act-2'])
+    assert.equal(pagedRes.sessions[0].lastSeenAt, Date.parse('2026-12-29T14:00:00Z'))
+    assert.equal(pagedRes.sessions[1].lastSeenAt, 1798556400 * 1000)
+
+    const partialDash = { config: cfgGhost, behavior: { conversationId: 'live-active-1', sessionLabel: '' }, sessions: [] }
+    await enrichDashboardSessions(partialDash, stGhost, cfgGhost, {
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:19999', ANTIGRAVITY_CSRF_TOKEN: 'tok' },
+      maxPages: 1,
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => ({ conversations: [{ id: 'live-active-1', title: '实时窗' }], nextPageToken: 'more' }),
+      }),
+    })
+    assert.ok(partialDash.sessions.some((s) => s.id === 'archived-known'))
+
+    const authDash = { config: cfgGhost, behavior: { conversationId: 'live-active-1', sessionLabel: '' }, sessions: [] }
+    await enrichDashboardSessions(authDash, stGhost, cfgGhost, {
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:19999', ANTIGRAVITY_CSRF_TOKEN: 'tok' },
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => ({ conversations: [{ id: 'live-active-1', title: '实时窗' }] }),
+      }),
+    })
+    assert.ok(!authDash.sessions.some((s) => s.id === 'archived-known'))
+    assert.equal(authDash.sessions.find((s) => s.id === 'checked-stale')?.stale, true)
+
+    // (C) app_session_action(remove) clears config + knownSessions + lastTurnDigests + inactive continuousSessions
+    const sp = tempFile('sess-remove-clean-state')
+    const cp = tempFile('sess-remove-clean-cfg')
+    const pp = tempFile('sess-remove-clean-pins')
+    const seed = createInitialState(t0)
+    seed.lastActiveConversationId = 'conv-live-stay'
+    seed.knownSessions = {
+      'conv-live-stay': { id: 'conv-live-stay', lastSeenAt: t0, preview: '保留会话' },
+      'conv-ghost-del': { id: 'conv-ghost-del', lastSeenAt: t0 - 1000, preview: '待删会话' },
+    }
+    seed.lastTurnDigests = {
+      'conv-live-stay': { d: 'a', at: t0 },
+      'conv-ghost-del': { d: 'b', at: t0 - 1000 },
+    }
+    seed.continuousSessions = {
+      'conv-ghost-del': { active: false, immersive: false, intimateStreak: 0, lastStoppedAt: t0 - 500, intervalSec: 120, roundCount: 2, idleRounds: 0, maxIdleRounds: 6, maxTotalRounds: 20, startedAt: t0 - 2000, lastTickAt: t0 - 500, topic: '旧' },
+    }
+    saveState(seed, sp)
+    fs.writeFileSync(
+      cp,
+      JSON.stringify({
+        enabled: true,
+        behaviorDrive: true,
+        behaviorScope: 'selected',
+        behaviorSessions: ['conv-ghost-del'],
+        sessionAliases: { 'conv-ghost-del': '旧归档窗' },
+      }),
+      'utf8',
+    )
+
+    const rpcRemove = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'app_session_action', arguments: { action: 'remove', id: 'conv-ghost-del' } } }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'app_get_dashboard', arguments: {} } }),
+    ].join('\n') + '\n'
+    const out = execFileSync(process.execPath, [SERVER_BIN], {
+      input: rpcRemove,
+      encoding: 'utf8',
+      env: isolatedEnv({ MOOD_PULSE_STATE_PATH: sp, MOOD_PULSE_CONFIG_PATH: cp, MOOD_PULSE_PINS_PATH: pp }),
+    })
+    const res = out.trim().split('\n').map((l) => JSON.parse(l))
+    assert.ok(!res[0].result.structuredContent.sessions.some((s) => s.id === 'conv-ghost-del'))
+    assert.ok(!res[1].result.structuredContent.sessions.some((s) => s.id === 'conv-ghost-del'))
+    const afterSt = loadState(sp)
+    assert.equal(afterSt.knownSessions['conv-ghost-del'], undefined)
+    assert.equal(afterSt.lastTurnDigests['conv-ghost-del'], undefined)
+    assert.equal(afterSt.continuousSessions['conv-ghost-del'], undefined)
+
+    // (D) UI stale badge & remove button tokens + inline JS check
+    const html = fs.readFileSync(path.join(PLUGIN_ROOT, 'ui', 'settings.html'), 'utf8')
+    for (const token of [
+      'session-stale-tag',
+      '已归档/已删除',
+      '!s.isCurrent || s.source === "manual" || s.alias || s.enabled || s.stale',
+      '从列表移除该会话',
+      '1.4.2',
+    ]) {
+      assert.ok(html.includes(token), `Missing v1.4.2 session cleanup UI token: ${token}`)
     }
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/)
     assert.ok(scriptMatch && scriptMatch[1])

@@ -1,7 +1,7 @@
 {
   "name": "mood-pulse",
   "displayName": "心律 (MoodPulse)",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Local-first companion emotion, dual-axis emotion × desire behavior drive with per-session controls, continuous companionship mode with auto-wakeup & safety valves, built-in journal guide (rules/mood-pulse-guide.md), lightweight wish list with one-switch wishReminder, context capacity warning guard, rewind protection, cross-window note sync, native pinned anchors with post-compaction rehydration, persona rules manager, optional recovery/urge rhythm, and live 4-tab visual settings panel for Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

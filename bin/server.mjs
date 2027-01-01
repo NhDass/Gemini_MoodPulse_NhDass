@@ -57,12 +57,12 @@ import {
   restoreLatestPersonaBackup,
 } from '../lib/persona.mjs'
 import {
-  fetchLiveAntigravitySessions,
+  fetchLiveAntigravitySessionsResult,
   mergeSessionsList,
 } from '../lib/sessions.mjs'
 
 const PROTOCOL_VERSION = '2024-11-05'
-const SERVER_VERSION = '1.4.1'
+const SERVER_VERSION = '1.4.2'
 const APP_URI = 'ui://mood-pulse/settings.html'
 const APP_MIME = 'text/html;profile=mcp-app'
 const SETTINGS_HTML_PATH = path.join(PLUGIN_ROOT, 'ui', 'settings.html')
@@ -476,9 +476,14 @@ function buildDashboard(state, config, now = Date.now(), liveSessions = []) {
 export async function enrichDashboardSessions(dashboard, state, config, fetchOpts) {
   try {
     if (!dashboard || typeof dashboard !== 'object') return dashboard
-    const liveSessions = await fetchLiveAntigravitySessions(fetchOpts)
+    const liveRes = await fetchLiveAntigravitySessionsResult(fetchOpts)
     const effConfig = dashboard.config || config || loadConfig()
-    const sessions = mergeSessionsList({ liveSessions, state, config: effConfig })
+    const sessions = mergeSessionsList({
+      liveSessions: liveRes.sessions,
+      liveAuthoritative: Boolean(liveRes.ok && liveRes.complete),
+      state,
+      config: effConfig,
+    })
     dashboard.sessions = sessions
     const currentCid = String(state?.lastActiveConversationId || dashboard.behavior?.conversationId || '').trim()
     dashboard.continuousSessions = buildContinuousSessionsView(state, sessions, currentCid)
@@ -640,7 +645,35 @@ export function handleToolCall(name, args = {}) {
       const nextAliases = { ...(config.sessionAliases || {}) }
       delete nextAliases[targetId]
       const nextConfig = saveConfig({ behaviorSessions: curList, sessionAliases: nextAliases })
-      return buildDashboard(settled, nextConfig, now)
+
+      let nextState = settled
+      let stateChanged = false
+      if (nextState.knownSessions && Object.hasOwn(nextState.knownSessions, targetId)) {
+        const nextKnown = { ...nextState.knownSessions }
+        delete nextKnown[targetId]
+        nextState = { ...nextState, knownSessions: nextKnown }
+        stateChanged = true
+      }
+      if (nextState.lastTurnDigests && Object.hasOwn(nextState.lastTurnDigests, targetId)) {
+        const nextDigests = { ...nextState.lastTurnDigests }
+        delete nextDigests[targetId]
+        nextState = { ...nextState, lastTurnDigests: nextDigests }
+        stateChanged = true
+      }
+      if (
+        nextState.continuousSessions &&
+        Object.hasOwn(nextState.continuousSessions, targetId) &&
+        !nextState.continuousSessions[targetId]?.active
+      ) {
+        const nextCont = { ...nextState.continuousSessions }
+        delete nextCont[targetId]
+        nextState = { ...nextState, continuousSessions: nextCont }
+        stateChanged = true
+      }
+      if (stateChanged) {
+        saveState(nextState, statePath)
+      }
+      return buildDashboard(nextState, nextConfig, now)
     }
     if (action === 'continuous_start' || action === 'continuous_stop') {
       const targetId = resolveSessionTargetId(args.id || 'current', settled)

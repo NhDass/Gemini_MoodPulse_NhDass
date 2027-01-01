@@ -2,6 +2,18 @@
 
 All notable changes to **心律 (MoodPulse)** are documented in this file.
 
+## [1.4.2] - 2026-12-29
+
+### Fixed
+- **彻底修复行为驱动会话列表残留已归档/已删除/历史子智能体幽灵会话且无法移除的问题**：
+  - `lib/sessions.mjs`：`mergeSessionsList` 不再将内部撤回防重缓存 `state.lastTurnDigests` 作为会话发现源（仅在已收录的会话上复用其时间戳）；
+  - `lib/sessions.mjs`：新增导出 `fetchLiveAntigravitySessionsResult`（保留 `fetchLiveAntigravitySessions` 向后兼容），支持 `pageSize: 100` 与 `nextPageToken` 分页拉取，显式过滤已归档（`annotations.archived === true`）与子智能体（`metadata.parentConversationId`）会话，并支持解析 `state.updateTime`；
+  - `lib/sessions.mjs` & `bin/server.mjs`：当实时列表完整拉取成功（`liveAuthoritative: true`）时，自动过滤掉已不在实时活跃列表中的 `knownSessions` 与未勾选备注，仅保留仍被用户勾选（或当前会话）的条目并标记 `stale: true`；
+  - `bin/server.mjs`：`app_session_action(action="remove")` 同步清理 `state.knownSessions`、`state.lastTurnDigests` 及非活跃的 `state.continuousSessions` 条目并持久化，彻底杜绝移除后死灰复燃；
+  - `ui/settings.html`：为所有非当前会话及 `manual`/`alias`/`enabled`/`stale` 行显示可点击的 `×` 移除按钮（`title="从列表移除该会话"`），并为 `stale: true` 条目展示低调的 `已归档/已删除` 标签提示。
+
+---
+
 ## [1.4.1] - 2026-12-29
 
 ### Added
